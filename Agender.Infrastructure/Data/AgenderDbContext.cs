@@ -223,6 +223,7 @@ public class AgenderDbContext(DbContextOptions<AgenderDbContext> options) : Iden
             entity.HasKey(s => s.Id);
             entity.HasIndex(UserIdProperty).IsUnique();
             entity.Property(s => s.CasaTabs).HasMaxLength(Shared.Domain.UserSettings.CasaTabsMaxLength);
+            entity.Property(s => s.TradesName).HasMaxLength(Shared.Domain.UserSettings.TradesNameMaxLength);
         });
 
         modelBuilder.Entity<AgendaShare>(entity =>

@@ -97,7 +97,8 @@ public static class DtoMappings
         settings.HideEntryDetails,
         settings.StartScrollMinute,
         settings.TimerRoundingMinutes,
-        settings.CasaTabs);
+        settings.CasaTabs,
+        settings.TradesName);
 
     public static UserSettings ToEntity(this UserSettingsDto dto) => new()
     {
@@ -112,7 +113,8 @@ public static class DtoMappings
         HideEntryDetails = dto.HideEntryDetails,
         StartScrollMinute = dto.StartScrollMinute,
         TimerRoundingMinutes = dto.TimerRoundingMinutes,
-        CasaTabs = dto.CasaTabs
+        CasaTabs = dto.CasaTabs,
+        TradesName = dto.TradesName
     };
 
     public static AgendaDto ToDto(this Agenda agenda) => new(

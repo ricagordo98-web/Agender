@@ -70,6 +70,7 @@ public record UserSettingsDto(
     bool HideEntryDetails = false,
     int StartScrollMinute = 0,
     int TimerRoundingMinutes = 0,
-    string? CasaTabs = null);
+    string? CasaTabs = null,
+    string? TradesName = null);
 
 public record AgendaDto(Guid Id, string Name, EntryColor Color, bool IsVisible, bool IsActive, bool IsDefault, DateTime CreatedAt, string? CustomColor = null);

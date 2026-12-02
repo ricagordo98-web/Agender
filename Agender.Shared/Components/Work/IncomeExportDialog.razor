@@ -3,6 +3,7 @@
 @inject IIncomeService IncomeService
 @inject ITraderTradeService TradeService
 @inject IToastService Toasts
+@inject UserSettingsState Settings
 @inject IJSRuntime JS
 @inject IServiceProvider Services
 @implements IAsyncDisposable
@@ -96,7 +97,7 @@
     [Parameter]
     public EventCallback OnClose { get; set; }
 
-    private IReadOnlyList<LedgerSource> AllSources => [IncomeLedger.TradesSource, .. Sources.Select(IncomeLedger.ToSource)];
+    private IReadOnlyList<LedgerSource> AllSources => [IncomeLedger.TradesSource(Settings.Current.TradesName), .. Sources.Select(IncomeLedger.ToSource)];
 
     private bool AllSelected => _selected.Count == AllSources.Count;
 

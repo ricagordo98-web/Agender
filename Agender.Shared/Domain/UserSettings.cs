@@ -12,6 +12,8 @@ public class UserSettings
 
     public const int CasaTabsMaxLength = 400;
 
+    public const int TradesNameMaxLength = 40;
+
     public Guid Id { get; set; } = Guid.NewGuid();
 
     public bool DefaultWeekView { get; set; } = true;
@@ -37,6 +39,8 @@ public class UserSettings
     public bool RemoveFromAgendaWhenCompleted { get; set; }
 
     public string? CasaTabs { get; set; }
+
+    public string? TradesName { get; set; }
 
     public UserSettings Clone() => (UserSettings)MemberwiseClone();
 }

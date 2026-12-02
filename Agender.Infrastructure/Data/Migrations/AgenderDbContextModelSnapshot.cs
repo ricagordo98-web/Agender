@@ -1833,6 +1833,10 @@ namespace Agender.Infrastructure.Data.Migrations
                     b.Property<int>("TimerRoundingMinutes")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("TradesName")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("UserId")
                         .IsRequired()
                         .ValueGeneratedOnAdd()

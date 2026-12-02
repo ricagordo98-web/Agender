@@ -84,6 +84,7 @@ public class UserSettingsDtoValidator : AbstractValidator<UserSettingsDto>
         RuleFor(s => s.StartScrollMinute).Must(UserSettings.StartScrollOptions.Contains);
         RuleFor(s => s.TimerRoundingMinutes).Must(UserSettings.TimerRoundingOptions.Contains);
         RuleFor(s => s.CasaTabs).MaximumLength(UserSettings.CasaTabsMaxLength);
+        RuleFor(s => s.TradesName).MaximumLength(UserSettings.TradesNameMaxLength);
     }
 }
 

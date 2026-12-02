@@ -1,4 +1,7 @@
 @using Agender.Shared.Contracts
+@using Agender.Shared.Reports
+@implements IDisposable
+@inject UserSettingsState Settings
 
 <ScrollArrows Class="cs-tabs-wrap">
 <nav class="cs-tabs" aria-label="Secções do trabalho">
@@ -8,7 +11,7 @@
     </NavLink>
     <NavLink class="cs-tab" href="trabalho/trades" Match="NavLinkMatch.Prefix">
         <span aria-hidden="true">📈</span>
-        <span>Trades</span>
+        <span>@IncomeLedger.TradesName(Settings.Current.TradesName)</span>
     </NavLink>
     @foreach (IncomeSourceDto source in Sources.Where(s => !s.IsArchived))
     {
@@ -30,4 +33,10 @@
 
     [Parameter]
     public EventCallback OnAddSource { get; set; }
+
+    protected override void OnInitialized() => Settings.Changed += OnSettingsChanged;
+
+    private void OnSettingsChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Settings.Changed -= OnSettingsChanged;
 }

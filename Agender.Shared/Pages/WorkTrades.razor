@@ -4,7 +4,7 @@
 @inherits WorkPageBase
 @inject ITraderTradeService TradeService
 
-<PageTitle>Trades · Trabalho · Agender</PageTitle>
+<PageTitle>@TradesName · Trabalho · Agender</PageTitle>
 
 <div class="page wk-page" style="--src:@IncomeLedger.TradesColor">
     <PageHeader Title="Trabalho" Subtitle="Onde estás a ganhar (e a perder) dinheiro fora do salário.">
@@ -17,7 +17,7 @@
     <section class="wk-hero card">
         <span class="wk-source-badge">📈</span>
         <div class="wk-hero-main">
-            <h2>Trades</h2>
+            <h2>@TradesName</h2>
             <p>Sincronizadas do Trader. Os ganhos e perdas contam no dia em que a trade fechou.</p>
         </div>
         <div class="wk-month-nav">
@@ -26,6 +26,7 @@
             <button type="button" class="icon-btn" aria-label="Mês seguinte" @onclick="() => ShiftMonthAsync(1)"><Icon Name="IconName.ChevronRight" Size="18" /></button>
             <button type="button" class="btn btn-ghost btn-sm" @onclick="GoToTodayAsync">Hoje</button>
         </div>
+        <button type="button" class="icon-btn wk-hero-edit" aria-label="Mudar o nome" title="Mudar o nome" @onclick="OpenRename"><Icon Name="IconName.Pencil" Size="18" /></button>
     </section>
 
     @if (_loading && _trades.Count == 0)
@@ -199,6 +200,23 @@
     <IncomeSourceEditor Source="EditingSource" OnSaved="OnSourceSavedAsync" OnDeleted="OnSourceDeletedAsync" OnClose="CloseEditor" />
 }
 
+@if (_renameOpen)
+{
+    <Modal Title="Mudar o nome" OnClose="CloseRename" OnSubmit="SaveNameAsync">
+        <ChildContent>
+            <label class="cs-field">Nome
+                <input class="field" maxlength="@UserSettings.TradesNameMaxLength" placeholder="@IncomeLedger.DefaultTradesName" @bind="_newName" @bind:event="oninput" autofocus />
+            </label>
+            <p class="cs-hint">Aparece no separador, no resumo e no relatório PDF. Deixa vazio para voltar a «@IncomeLedger.DefaultTradesName».</p>
+        </ChildContent>
+        <Footer>
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-ghost" @onclick="CloseRename">Cancelar</button>
+            <button type="button" class="btn btn-primary" disabled="@_savingName" @onclick="SaveNameAsync">Guardar</button>
+        </Footer>
+    </Modal>
+}
+
 @if (ExportOpen)
 {
     <IncomeExportDialog Sources="Sources" Preselected="ExportPreselected" Today="Store.Today" OnClose="CloseExport" />
@@ -219,6 +237,11 @@
     private DateOnly _month0;
     private DateOnly? _selected;
     private bool _loading = true;
+    private bool _renameOpen;
+    private bool _savingName;
+    private string _newName = string.Empty;
+
+    private string TradesName => IncomeLedger.TradesName(Settings.Current.TradesName);
 
     private IReadOnlyList<WorkBars.Point> MonthPoints
     {
@@ -255,6 +278,34 @@
         _month0 = IncomeLedger.MonthStart(Store.Today);
         _selected = Store.Today;
         return LoadAsync();
+    }
+
+    private void OpenRename()
+    {
+        _newName = TradesName;
+        _renameOpen = true;
+    }
+
+    private void CloseRename() => _renameOpen = false;
+
+    private async Task SaveNameAsync()
+    {
+        if (_savingName)
+        {
+            return;
+        }
+
+        _savingName = true;
+        string trimmed = _newName.Trim();
+        UserSettings updated = Settings.Current.Clone();
+        updated.TradesName = trimmed.Length == 0 || trimmed == IncomeLedger.DefaultTradesName ? null : trimmed;
+
+        if (await Settings.SaveAsync(updated))
+        {
+            _renameOpen = false;
+        }
+
+        _savingName = false;
     }
 
     private void Select(DateOnly day) => _selected = _selected == day ? null : day;

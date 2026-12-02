@@ -20,7 +20,8 @@ public class UserSettingsService(IUserDbContextFactory contextFactory) : IUserSe
             || !UserSettings.EntryDurationOptions.Contains(settings.DefaultEntryMinutes)
             || !UserSettings.StartScrollOptions.Contains(settings.StartScrollMinute)
             || !UserSettings.TimerRoundingOptions.Contains(settings.TimerRoundingMinutes)
-            || settings.CasaTabs?.Length > UserSettings.CasaTabsMaxLength)
+            || settings.CasaTabs?.Length > UserSettings.CasaTabsMaxLength
+            || settings.TradesName?.Length > UserSettings.TradesNameMaxLength)
         {
             throw new ArgumentException("A setting is not one of the allowed options.");
         }
@@ -47,6 +48,7 @@ public class UserSettingsService(IUserDbContextFactory contextFactory) : IUserSe
             existing.ConfirmBeforeDelete = settings.ConfirmBeforeDelete;
             existing.RemoveFromAgendaWhenCompleted = settings.RemoveFromAgendaWhenCompleted;
             existing.CasaTabs = settings.CasaTabs;
+            existing.TradesName = settings.TradesName;
         }
 
         await context.SaveChangesAsync(cancellationToken);

@@ -181,7 +181,7 @@
     private IReadOnlyList<(IncomeCurrency Currency, PendingTotals Totals)> _unconverted = [];
 
     private IReadOnlyList<LedgerSource> AllSources =>
-        [IncomeLedger.TradesSource, .. Sources.Where(s => !s.IsArchived || _items.Any(i => i.SourceKey == IncomeLedger.SourceKey(s.Id))).Select(IncomeLedger.ToSource)];
+        [IncomeLedger.TradesSource(Settings.Current.TradesName), .. Sources.Where(s => !s.IsArchived || _items.Any(i => i.SourceKey == IncomeLedger.SourceKey(s.Id))).Select(IncomeLedger.ToSource)];
 
     private IReadOnlyList<DateOnly> TrendMonths => IncomeLedger.Months(_month0.AddMonths(-11), _month0);
 

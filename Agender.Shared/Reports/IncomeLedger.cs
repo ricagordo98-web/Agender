@@ -25,7 +25,11 @@ public static class IncomeLedger
     public const string TradesKey = "trades";
     public const string TradesColor = "#6366f1";
 
-    public static LedgerSource TradesSource { get; } = new(TradesKey, "Trades", "📈", TradesColor, true);
+    public const string DefaultTradesName = "Trades";
+
+    public static string TradesName(string? customName) => string.IsNullOrWhiteSpace(customName) ? DefaultTradesName : customName;
+
+    public static LedgerSource TradesSource(string? customName) => new(TradesKey, TradesName(customName), "📈", TradesColor, true);
 
     public static LedgerSource ToSource(IncomeSourceDto source) =>
         new(SourceKey(source.Id), source.Name, string.IsNullOrEmpty(source.Emoji) ? "💼" : source.Emoji, EntryColorStyle.Hex(source.Color), false, source.Currency);

@@ -44,7 +44,7 @@ public sealed class IncomePdfTests
     [Fact]
     public void Build_AllSourcesWithDetail_ProducesAMultiPagePdf()
     {
-        byte[] pdf = Build([IncomeLedger.TradesSource, IncomeLedger.ToSource(Surveys)], detail: true);
+        byte[] pdf = Build([IncomeLedger.TradesSource(null), IncomeLedger.ToSource(Surveys)], detail: true);
 
         Encoding.ASCII.GetString(pdf, 0, 5).Should().Be("%PDF-");
         pdf.Length.Should().BeGreaterThan(10_000);
@@ -63,7 +63,7 @@ public sealed class IncomePdfTests
     [Fact]
     public void Build_OnlyTrades_ProducesAPdf()
     {
-        byte[] pdf = Build([IncomeLedger.TradesSource], detail: false);
+        byte[] pdf = Build([IncomeLedger.TradesSource(null)], detail: false);
 
         Encoding.ASCII.GetString(pdf, 0, 5).Should().Be("%PDF-");
     }

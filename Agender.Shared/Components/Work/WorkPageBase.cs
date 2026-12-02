@@ -19,6 +19,9 @@ public abstract class WorkPageBase : ComponentBase
     [Inject]
     protected AgendaStore Store { get; set; } = default!;
 
+    [Inject]
+    protected UserSettingsState Settings { get; set; } = default!;
+
     protected IReadOnlyList<IncomeSourceDto> Sources { get; private set; } = [];
 
     protected bool EditorOpen { get; private set; }
@@ -33,6 +36,7 @@ public abstract class WorkPageBase : ComponentBase
     {
         try
         {
+            await Settings.EnsureLoadedAsync();
             Sources = await IncomeService.GetSourcesAsync();
         }
         catch (Exception ex) when (ex is NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
