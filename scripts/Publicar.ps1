@@ -17,7 +17,12 @@ function Invoke-Step([string]$title, [scriptblock]$action) {
 
 Set-Location $root
 
+$appOutput = Join-Path $Output 'App-Windows'
+
 Get-Process -Name 'Agender', 'Agender.Web' -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" |
+    Where-Object { $_.CommandLine -like "*$appOutput*" } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Milliseconds 500
 
 if (-not $SkipTests) {
@@ -32,7 +37,7 @@ if ($null -eq $appSource) {
     throw 'Não encontrei o Agender.exe compilado.'
 }
 
-Invoke-Step 'Copiar a app' { robocopy $appSource.DirectoryName (Join-Path $Output 'App-Windows') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null; $global:LASTEXITCODE = [int]($LASTEXITCODE -ge 8) }
+Invoke-Step 'Copiar a app' { robocopy $appSource.DirectoryName $appOutput /MIR /XD 'Agender.exe.WebView2' /NFL /NDL /NJH /NJS /NP | Out-Null; $global:LASTEXITCODE = [int]($LASTEXITCODE -ge 8) }
 
 Copy-Item (Join-Path $PSScriptRoot 'Iniciar-Agender.bat') $Output -Force
 
