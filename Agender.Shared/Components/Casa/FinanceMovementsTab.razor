@@ -64,19 +64,26 @@
             }
             else
             {
+                CategoryTotal? activeCategory = _summary.ExpensesByCategory.FirstOrDefault(c => c.Category == _activeCategory);
+
                 <div class="cs-donut-wrap">
-                    <CasaDonut Items="Slices" Caption="Saídas" Center="@CasaCatalog.MoneyShort(_summary.Expenses)" />
+                    <CasaDonut Items="Slices" Active="@activeCategory?.Category"
+                               Caption="@(activeCategory?.Category ?? "Saídas")"
+                               Center="@CasaCatalog.MoneyShort(activeCategory?.Total ?? _summary.Expenses)" />
                     <div class="cs-legend-list">
                         @foreach (CategoryTotal total in _summary.ExpensesByCategory.Take(6))
                         {
                             CasaCatalog.Category category = CasaCatalog.ExpenseCategory(total.Category);
+                            string name = total.Category;
 
-                            <div class="cs-legend-row">
+                            <button type="button" class="cs-legend-row @(activeCategory is null || name == _activeCategory ? string.Empty : "dim")"
+                                    aria-pressed="@(name == _activeCategory ? "true" : "false")"
+                                    @onclick="() => _activeCategory = _activeCategory == name ? null : name">
                                 <i style="background:@category.Color"></i>
                                 <span class="cs-legend-name">@category.Emoji @total.Category</span>
                                 <CasaProgress Thin Value="@((double)(total.Total / _summary.Expenses))" Color="@category.Color" />
                                 <span class="cs-amount">@CasaCatalog.Money(total.Total)</span>
-                            </div>
+                            </button>
                         }
                     </div>
                 </div>
@@ -255,6 +262,7 @@
     private IReadOnlyList<SavingsGoal> _goals = [];
     private FinanceTransaction? _draft;
     private string? _owner;
+    private string? _activeCategory;
     private int _typeFilter = -1;
     private int _loadedVersion = -1;
     private bool _isNew;

@@ -1,14 +1,25 @@
 @using System.Globalization
 
 <div class="cs-trend">
+    @{
+        List<LineSeries> visible = [.. Series.Where(s => !_hidden.Contains(s.Name))];
+        int selectedIndex = Labels.Count == 0 ? -1 : Math.Clamp(_selected ?? Labels.Count - 1, 0, Labels.Count - 1);
+    }
+
     <svg viewBox="0 0 @Width @Height" role="img" aria-label="@Title">
         @{
-            double max = Nice(Math.Max(1, Series.Count == 0 ? 1 : Series.Max(s => s.Values.Count == 0 ? 0 : s.Values.Max())));
-            double min = Math.Min(0, Series.Count == 0 ? 0 : Series.Min(s => s.Values.Count == 0 ? 0 : s.Values.Min()));
+            double max = Nice(Math.Max(1, visible.Count == 0 ? 1 : visible.Max(s => s.Values.Count == 0 ? 0 : s.Values.Max())));
+            double min = Math.Min(0, visible.Count == 0 ? 0 : visible.Min(s => s.Values.Count == 0 ? 0 : s.Values.Min()));
             double range = Math.Max(1, max - min);
             double plotHeight = Height - 36;
             int count = Math.Max(1, Labels.Count);
             double step = count == 1 ? 0 : (Width - 80) / (count - 1);
+            double hitWidth = count == 1 ? Width - 64 : step;
+        }
+
+        @if (selectedIndex >= 0 && Labels.Count > 1)
+        {
+            <rect x="@Format(64 + step * selectedIndex - Math.Min(hitWidth / 2, 18))" y="4" width="@Format(Math.Min(hitWidth, 36))" height="@Format(plotHeight + 12)" rx="6" class="cs-chart-sel" />
         }
 
         @for (int tick = 0; tick <= 4; tick++)
@@ -22,10 +33,10 @@
 
         @for (int index = 0; index < Labels.Count; index++)
         {
-            @((MarkupString)$"<text x=\"{Format(64 + step * index)}\" y=\"{Format(Height - 8)}\" text-anchor=\"middle\">{Labels[index]}</text>")
+            @((MarkupString)$"<text x=\"{Format(64 + step * index)}\" y=\"{Format(Height - 8)}\" text-anchor=\"middle\" class=\"{(index == selectedIndex ? "now" : string.Empty)}\">{Labels[index]}</text>")
         }
 
-        @foreach (LineSeries series in Series)
+        @foreach (LineSeries series in visible)
         {
             string points = string.Join(' ', series.Values.Select((v, i) => $"{Format(64 + step * i)},{Format(10 + plotHeight - (v - min) / range * plotHeight)}"));
 
@@ -33,24 +44,54 @@
 
             @for (int index = 0; index < series.Values.Count; index++)
             {
-                <circle cx="@Format(64 + step * index)" cy="@Format(10 + plotHeight - (series.Values[index] - min) / range * plotHeight)" r="4" fill="var(--surface)" stroke="@series.Color" stroke-width="2.5">
-                    <title>@series.Name · @Labels[index]: @CasaCatalog.Money((decimal)series.Values[index])</title>
-                </circle>
+                <circle cx="@Format(64 + step * index)" cy="@Format(10 + plotHeight - (series.Values[index] - min) / range * plotHeight)" r="@(index == selectedIndex ? "5.5" : "4")" fill="var(--surface)" stroke="@series.Color" stroke-width="2.5" />
             }
+        }
+
+        @for (int index = 0; index < Labels.Count; index++)
+        {
+            int hit = index;
+
+            <rect x="@Format(64 + step * index - hitWidth / 2)" y="0" width="@Format(hitWidth)" height="@Height" class="cs-chart-hit" @onclick="() => _selected = hit">
+                <title>@Labels[index]</title>
+            </rect>
         }
     </svg>
 
-    <div class="cs-legend">
+    <div class="cs-legend cs-legend-toggles" role="group" aria-label="Séries no gráfico">
         @foreach (LineSeries series in Series)
         {
-            <span><i style="background:@series.Color"></i>@series.Name</span>
+            bool on = !_hidden.Contains(series.Name);
+
+            <button type="button" class="@(on ? string.Empty : "off")" aria-pressed="@(on ? "true" : "false")" @onclick="() => Toggle(series.Name)">
+                <i style="background:@series.Color"></i>@series.Name
+            </button>
+        }
+        @if (_hidden.Count > 0)
+        {
+            <button type="button" class="cs-legend-reset" @onclick="_hidden.Clear">Todas</button>
         }
     </div>
+
+    @if (selectedIndex >= 0 && visible.Count > 0)
+    {
+        <p class="cs-chart-readout" aria-live="polite">
+            <strong>@Labels[selectedIndex]</strong>
+            @foreach (LineSeries series in visible.Where(s => selectedIndex < s.Values.Count))
+            {
+                <span><i style="background:@series.Color"></i>@series.Name @CasaCatalog.Money((decimal)series.Values[selectedIndex])</span>
+            }
+        </p>
+    }
 </div>
 
 @code {
     private const double Width = 560;
     private const double Height = 270;
+
+    private readonly HashSet<string> _hidden = [];
+    private int? _selected;
+    private string? _range;
 
     public record LineSeries(string Name, string Color, IReadOnlyList<double> Values);
 
@@ -62,6 +103,25 @@
 
     [Parameter]
     public string Title { get; set; } = "Evolução";
+
+    protected override void OnParametersSet()
+    {
+        string range = string.Join('|', Labels);
+
+        if (range != _range)
+        {
+            _range = range;
+            _selected = null;
+        }
+    }
+
+    private void Toggle(string name)
+    {
+        if (!_hidden.Remove(name))
+        {
+            _hidden.Add(name);
+        }
+    }
 
     private static string Format(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 

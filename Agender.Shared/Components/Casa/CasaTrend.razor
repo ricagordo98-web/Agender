@@ -2,13 +2,22 @@
 @using Agender.Shared.Contracts
 
 <div class="cs-trend">
+    @{
+        int selectedIndex = Data.Count == 0 ? -1 : Math.Clamp(_selected ?? Data.Count - 1, 0, Data.Count - 1);
+    }
+
     <svg viewBox="0 0 @Width @Height" role="img" aria-label="Evolução mensal">
         @{
-            double max = Nice(Math.Max(1, Data.Count == 0 ? 1 : (double)Data.Max(d => Math.Max(d.Income, d.Expenses))));
+            double max = Nice(Math.Max(1, Data.Count == 0 ? 1 : (double)Data.Max(d => Math.Max(_showIncome ? d.Income : 0, _showExpenses ? d.Expenses : 0))));
             double plotHeight = Height - 34;
             int count = Math.Max(1, Data.Count);
             double slot = (Width - 64) / count;
             double barWidth = Math.Min(18, slot / 4);
+        }
+
+        @if (selectedIndex >= 0)
+        {
+            <rect x="@Format(64 + slot * selectedIndex + 2)" y="4" width="@Format(slot - 4)" height="@Format(plotHeight + 8)" rx="6" class="cs-chart-sel" />
         }
 
         @for (int step = 0; step <= 3; step++)
@@ -25,39 +34,86 @@
             double centerX = 64 + slot * index + slot / 2;
             double incomeHeight = (double)month.Income / max * plotHeight;
             double expenseHeight = (double)month.Expenses / max * plotHeight;
-            bool isLast = index == Data.Count - 1;
+            bool isSelected = index == selectedIndex;
 
-            <rect x="@Format(centerX - barWidth - 2)" y="@Format(8 + plotHeight - incomeHeight)" width="@Format(barWidth)" height="@Format(Math.Max(0, incomeHeight))" rx="5" fill="#10b981" opacity="@(isLast ? "1" : ".55")" />
-            <rect x="@Format(centerX + 2)" y="@Format(8 + plotHeight - expenseHeight)" width="@Format(barWidth)" height="@Format(Math.Max(0, expenseHeight))" rx="5" fill="#ef4444" opacity="@(isLast ? "1" : ".55")" />
-            @((MarkupString)$"<text x=\"{Format(centerX)}\" y=\"{Format(Height - 6)}\" text-anchor=\"middle\" class=\"{(isLast ? "now" : string.Empty)}\">{CasaCatalog.MonthName(month.Month)[..3]}</text>")
+            @if (_showIncome)
+            {
+                <rect x="@Format(centerX - barWidth - 2)" y="@Format(8 + plotHeight - incomeHeight)" width="@Format(barWidth)" height="@Format(Math.Max(0, incomeHeight))" rx="5" fill="@IncomeColor" opacity="@(isSelected ? "1" : ".55")" />
+            }
+            @if (_showExpenses)
+            {
+                <rect x="@Format(centerX + 2)" y="@Format(8 + plotHeight - expenseHeight)" width="@Format(barWidth)" height="@Format(Math.Max(0, expenseHeight))" rx="5" fill="@ExpenseColor" opacity="@(isSelected ? "1" : ".55")" />
+            }
+            @((MarkupString)$"<text x=\"{Format(centerX)}\" y=\"{Format(Height - 6)}\" text-anchor=\"middle\" class=\"{(isSelected ? "now" : string.Empty)}\">{CasaCatalog.MonthName(month.Month)[..3]}</text>")
         }
 
-        @if (Data.Count > 1)
+        @if (_showSavings && Data.Count > 1)
         {
             string points = string.Join(' ', Data.Select((d, i) => $"{Format(64 + slot * i + slot / 2)},{Format(8 + plotHeight - (double)d.Savings / max * plotHeight)}"));
 
-            <polyline points="@points" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+            <polyline points="@points" fill="none" stroke="@SavingsColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
 
             @for (int index = 0; index < Data.Count; index++)
             {
-                <circle cx="@Format(64 + slot * index + slot / 2)" cy="@Format(8 + plotHeight - (double)Data[index].Savings / max * plotHeight)" r="3.5" fill="var(--surface)" stroke="#6366f1" stroke-width="2" />
+                <circle cx="@Format(64 + slot * index + slot / 2)" cy="@Format(8 + plotHeight - (double)Data[index].Savings / max * plotHeight)" r="@(index == selectedIndex ? "5" : "3.5")" fill="var(--surface)" stroke="@SavingsColor" stroke-width="2" />
             }
+        }
+
+        @for (int index = 0; index < Data.Count; index++)
+        {
+            int hit = index;
+
+            <rect x="@Format(64 + slot * index)" y="0" width="@Format(slot)" height="@Height" class="cs-chart-hit" @onclick="() => _selected = hit">
+                <title>@CasaCatalog.MonthName(Data[index].Month) @Data[index].Year</title>
+            </rect>
         }
     </svg>
 
-    <div class="cs-legend">
-        <span><i style="background:#10b981"></i>Entradas</span>
-        <span><i style="background:#ef4444"></i>Saídas</span>
-        <span><i style="background:#6366f1"></i>Poupança</span>
+    <div class="cs-legend cs-legend-toggles" role="group" aria-label="Séries no gráfico">
+        <button type="button" class="@(_showIncome ? string.Empty : "off")" aria-pressed="@(_showIncome ? "true" : "false")" @onclick="() => _showIncome = !_showIncome"><i style="background:@IncomeColor"></i>Entradas</button>
+        <button type="button" class="@(_showExpenses ? string.Empty : "off")" aria-pressed="@(_showExpenses ? "true" : "false")" @onclick="() => _showExpenses = !_showExpenses"><i style="background:@ExpenseColor"></i>Saídas</button>
+        <button type="button" class="@(_showSavings ? string.Empty : "off")" aria-pressed="@(_showSavings ? "true" : "false")" @onclick="() => _showSavings = !_showSavings"><i style="background:@SavingsColor"></i>Poupança</button>
     </div>
+
+    @if (selectedIndex >= 0)
+    {
+        MonthTotal chosen = Data[selectedIndex];
+
+        <p class="cs-chart-readout" aria-live="polite">
+            <strong>@CasaCatalog.MonthName(chosen.Month) @chosen.Year</strong>
+            <span><i style="background:@IncomeColor"></i>@CasaCatalog.Money(chosen.Income)</span>
+            <span><i style="background:@ExpenseColor"></i>@CasaCatalog.Money(chosen.Expenses)</span>
+            <span><i style="background:@SavingsColor"></i>@CasaCatalog.Money(chosen.Savings)</span>
+        </p>
+    }
 </div>
 
 @code {
     private const double Width = 560;
     private const double Height = 230;
+    private const string IncomeColor = "#10b981";
+    private const string ExpenseColor = "#ef4444";
+    private const string SavingsColor = "#6366f1";
+
+    private int? _selected;
+    private (int Year, int Month)? _firstMonth;
+    private bool _showIncome = true;
+    private bool _showExpenses = true;
+    private bool _showSavings = true;
 
     [Parameter]
     public IReadOnlyList<MonthTotal> Data { get; set; } = [];
+
+    protected override void OnParametersSet()
+    {
+        (int Year, int Month)? first = Data.Count == 0 ? null : (Data[0].Year, Data[0].Month);
+
+        if (first != _firstMonth)
+        {
+            _firstMonth = first;
+            _selected = null;
+        }
+    }
 
     private static string Format(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 

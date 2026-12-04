@@ -14,7 +14,7 @@
 
                 <circle cx="60" cy="60" r="@Radius" fill="none" stroke="@slice.Color" stroke-width="@Thickness"
                         stroke-dasharray="@Format(Math.Max(0, length - gap)) @Format(Circumference)" stroke-dashoffset="@Format(-offset)"
-                        transform="rotate(-90 60 60)" />
+                        transform="rotate(-90 60 60)" opacity="@(Active is null || Active == slice.Label ? "1" : ".25")" />
 
                 offset += length;
             }
@@ -44,6 +44,9 @@
 
     [Parameter]
     public int Size { get; set; } = 170;
+
+    [Parameter]
+    public string? Active { get; set; }
 
     private double Total => Items.Sum(i => (double)i.Value);
 

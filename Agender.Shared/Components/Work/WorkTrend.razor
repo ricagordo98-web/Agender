@@ -2,14 +2,21 @@
 @using Agender.Shared.Reports
 
 <div class="wk-trend">
+    @{
+        List<LedgerSource> visible = [.. Sources.Where(s => !_hidden.Contains(s.Key))];
+        HashSet<string> visibleKeys = [.. visible.Select(s => s.Key)];
+        List<(DateOnly Month, Dictionary<string, decimal> Values, decimal Net)> data = [.. Months.Select(month =>
+        {
+            Dictionary<string, decimal> values = IncomeLedger.BySource(IncomeLedger.Between(Items, month, IncomeLedger.MonthEnd(month)))
+                .Where(s => visibleKeys.Contains(s.Key))
+                .ToDictionary(s => s.Key, s => s.Totals.Net);
+            return (month, values, values.Values.Sum());
+        })];
+        int selectedIndex = data.Count == 0 ? -1 : Math.Clamp(_selected ?? data.Count - 1, 0, data.Count - 1);
+    }
+
     <svg viewBox="0 0 @Width @Height" role="img" aria-label="Evolução mensal por fonte">
         @{
-            List<(DateOnly Month, Dictionary<string, decimal> Values, decimal Net)> data = [.. Months.Select(month =>
-            {
-                Dictionary<string, decimal> values = IncomeLedger.BySource(IncomeLedger.Between(Items, month, IncomeLedger.MonthEnd(month))).ToDictionary(s => s.Key, s => s.Totals.Net);
-                return (month, values, values.Values.Sum());
-            })];
-
             double top = (double)Math.Max(1, data.Select(d => d.Values.Values.Where(v => v > 0).Sum()).DefaultIfEmpty(0).Max());
             double bottom = (double)data.Select(d => d.Values.Values.Where(v => v < 0).Sum()).DefaultIfEmpty(0).Min();
             top = Nice(Math.Max(top, (double)data.Select(d => d.Net).DefaultIfEmpty(0).Max()));
@@ -22,6 +29,11 @@
             double barWidth = Math.Min(28, slot * 0.55);
 
             double Y(double value) => 8 + plot * (top - value) / span;
+        }
+
+        @if (selectedIndex >= 0)
+        {
+            <rect x="@Format(64 + slot * selectedIndex + 2)" y="4" width="@Format(slot - 4)" height="@Format(plot + 8)" rx="6" class="cs-chart-sel" />
         }
 
         @for (int step = 0; step <= 3; step++)
@@ -41,9 +53,9 @@
             double x = 64 + slot * index + (slot - barWidth) / 2;
             double up = 0;
             double down = 0;
-            bool isLast = index == data.Count - 1;
+            bool isSelected = index == selectedIndex;
 
-            @foreach (LedgerSource source in Sources)
+            @foreach (LedgerSource source in visible)
             {
                 if (!values.TryGetValue(source.Key, out decimal value) || value == 0)
                 {
@@ -66,15 +78,13 @@
                 double y1 = Y(Math.Max(from, to));
                 double y2 = Y(Math.Min(from, to));
 
-                <rect x="@Format(x)" y="@Format(y1)" width="@Format(barWidth)" height="@Format(Math.Max(1, y2 - y1))" rx="3" fill="@source.Color" opacity="@(isLast ? "1" : ".78")">
-                    <title>@WorkFormat.Month(month) · @source.Name: @WorkFormat.Money(value, currency: Currency)</title>
-                </rect>
+                <rect x="@Format(x)" y="@Format(y1)" width="@Format(barWidth)" height="@Format(Math.Max(1, y2 - y1))" rx="3" fill="@source.Color" opacity="@(isSelected ? "1" : ".7")" />
             }
 
-            @((MarkupString)$"<text x=\"{Format(64 + slot * index + slot / 2)}\" y=\"{Format(Height - 6)}\" text-anchor=\"middle\" class=\"{(isLast ? "now" : string.Empty)}\">{WorkFormat.Capitalize(month.ToString("MMM", WorkFormat.Culture)).TrimEnd('.')}</text>")
+            @((MarkupString)$"<text x=\"{Format(64 + slot * index + slot / 2)}\" y=\"{Format(Height - 6)}\" text-anchor=\"middle\" class=\"{(isSelected ? "now" : string.Empty)}\">{WorkFormat.Capitalize(month.ToString("MMM", WorkFormat.Culture)).TrimEnd('.')}</text>")
         }
 
-        @if (data.Count > 1)
+        @if (data.Count > 1 && visible.Count > 0)
         {
             string points = string.Join(' ', data.Select((d, i) => $"{Format(64 + slot * i + slot / 2)},{Format(Y((double)d.Net))}"));
 
@@ -82,25 +92,94 @@
 
             @for (int index = 0; index < data.Count; index++)
             {
-                <circle cx="@Format(64 + slot * index + slot / 2)" cy="@Format(Y((double)data[index].Net))" r="3.5" class="net-dot">
-                    <title>@WorkFormat.Month(data[index].Month): @WorkFormat.Money(data[index].Net, currency: Currency)</title>
-                </circle>
+                <circle cx="@Format(64 + slot * index + slot / 2)" cy="@Format(Y((double)data[index].Net))" r="@(index == selectedIndex ? "5" : "3.5")" class="net-dot" />
             }
+        }
+
+        @for (int index = 0; index < data.Count; index++)
+        {
+            int hit = index;
+
+            <rect x="@Format(64 + slot * index)" y="0" width="@Format(slot)" height="@Height" class="cs-chart-hit" @onclick="() => _selected = hit">
+                <title>@WorkFormat.Month(data[index].Month)</title>
+            </rect>
         }
     </svg>
 
-    <div class="cs-legend">
+    <div class="cs-legend cs-legend-toggles" role="group" aria-label="Fontes no gráfico">
         @foreach (LedgerSource source in Sources)
         {
-            <span><i style="background:@source.Color"></i>@source.Name</span>
+            bool on = !_hidden.Contains(source.Key);
+
+            <button type="button" class="@(on ? string.Empty : "off")" aria-pressed="@(on ? "true" : "false")" title="@(on ? "Esconder" : "Mostrar") @source.Name" @onclick="() => Toggle(source.Key)">
+                <i style="background:@source.Color"></i>@source.Name
+            </button>
         }
-        <span><i class="wk-legend-net"></i>Resultado líquido</span>
+        <span><i class="wk-legend-net"></i>@(_hidden.Count == 0 ? "Resultado líquido" : "Resultado das fontes escolhidas")</span>
+        @if (_hidden.Count > 0)
+        {
+            <button type="button" class="cs-legend-reset" @onclick="_hidden.Clear">Todas</button>
+        }
     </div>
+
+    @if (visible.Count == 0)
+    {
+        <p class="cs-hint">Escolhe pelo menos uma fonte na legenda.</p>
+    }
+    else if (selectedIndex >= 0)
+    {
+        (DateOnly month, Dictionary<string, decimal> values, decimal net) = data[selectedIndex];
+        List<(LedgerSource Source, decimal Value)> rows = [.. visible
+            .Where(s => values.TryGetValue(s.Key, out decimal v) && v != 0)
+            .Select(s => (s, values[s.Key]))
+            .OrderByDescending(r => r.Item2)];
+        decimal gains = rows.Where(r => r.Value > 0).Sum(r => r.Value);
+
+        <div class="wk-trend-detail" aria-live="polite">
+            <header>
+                <strong>@WorkFormat.Month(month)</strong>
+                <span class="@WorkFormat.Tone(net)">@WorkFormat.Money(net, currency: Currency)</span>
+            </header>
+            @if (rows.Count == 0)
+            {
+                <p class="cs-hint">Sem movimentos neste mês.</p>
+            }
+            else
+            {
+                <ul>
+                    @foreach ((LedgerSource source, decimal value) in rows)
+                    {
+                        <li>
+                            <span class="wk-rank-name"><i class="wk-dot" style="background:@source.Color"></i>@source.Name</span>
+                            <span class="wk-rank-count">@(gains > 0 && value > 0 ? (value / gains).ToString("0%", WorkFormat.Culture) : string.Empty)</span>
+                            <strong class="@WorkFormat.Tone(value)">@WorkFormat.Money(value, currency: Currency)</strong>
+                        </li>
+                    }
+                </ul>
+            }
+            <small class="cs-hint">Toca num mês para ver o detalhe · toca numa fonte da legenda para a esconder ou mostrar.</small>
+        </div>
+    }
 </div>
 
 @code {
     private const double Width = 620;
     private const double Height = 240;
+
+    private readonly HashSet<string> _hidden = [];
+    private int? _selected;
+    private DateOnly? _firstMonth;
+
+    protected override void OnParametersSet()
+    {
+        DateOnly? first = Months.Count == 0 ? null : Months[0];
+
+        if (first != _firstMonth)
+        {
+            _firstMonth = first;
+            _selected = null;
+        }
+    }
 
     [Parameter]
     public IncomeCurrency Currency { get; set; }
@@ -113,6 +192,14 @@
 
     [Parameter]
     public IReadOnlyList<LedgerItem> Items { get; set; } = [];
+
+    private void Toggle(string key)
+    {
+        if (!_hidden.Remove(key))
+        {
+            _hidden.Add(key);
+        }
+    }
 
     private static string Format(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 

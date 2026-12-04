@@ -483,6 +483,9 @@ a.cs-pcard { flex-direction: column; gap: 6px; }
 .cs-legend-row i { width: 10px; height: 10px; border-radius: 50%; }
 .cs-legend-row .cs-amount { text-align: right; }
 .cs-legend-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.cs-legend-row { width: 100%; padding: 4px 6px; margin: -4px -6px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; box-sizing: content-box; transition: opacity .15s, background .15s; }
+button.cs-legend-row:hover, button.cs-legend-row[aria-pressed="true"] { background: var(--surface-hover); }
+button.cs-legend-row.dim { opacity: .45; }
 
 .cs-trend svg { width: 100%; height: auto; }
 .cs-trend text { fill: var(--text-muted); font-size: 10px; }
@@ -490,6 +493,17 @@ a.cs-pcard { flex-direction: column; gap: 6px; }
 .cs-legend { display: flex; justify-content: center; gap: 16px; margin-top: 8px; color: var(--text-muted); font-size: 12px; }
 .cs-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .cs-legend i { width: 9px; height: 9px; border-radius: 50%; }
+.cs-legend.cs-legend-toggles { flex-wrap: wrap; gap: 6px 8px; }
+.cs-legend-toggles button { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text); font: inherit; cursor: pointer; transition: opacity .15s, background .15s; }
+.cs-legend-toggles button:hover { background: var(--surface-hover); }
+.cs-legend-toggles button.off { opacity: .45; }
+.cs-legend-toggles button.off i { background: transparent !important; box-shadow: inset 0 0 0 1.5px var(--text-muted); }
+.cs-legend-toggles .cs-legend-reset { color: var(--text-muted); border-style: dashed; }
+svg rect.cs-chart-hit { fill: transparent; cursor: pointer; }
+svg rect.cs-chart-sel { fill: var(--surface-hover); }
+.cs-chart-readout { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px 12px; margin: 8px 0 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cs-chart-readout .muted { color: var(--text-muted); }
+.cs-chart-readout i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
 
 /* Events */
 .cs-events-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }

@@ -32,6 +32,11 @@
             double Y(decimal value) => 6 + plot * (top - (double)value) / span;
         }
 
+        @if (_selected is { } marked && marked < Points.Count)
+        {
+            <rect x="@Format(4 + slot * marked + 1)" y="2" width="@Format(slot - 2)" height="@Format(plot + 8)" rx="4" class="cs-chart-sel" />
+        }
+
         <line x1="4" x2="@Format(Width - 4)" y1="@Format(zero)" y2="@Format(zero)" stroke="var(--border-strong)" />
 
         @for (int index = 0; index < Points.Count; index++)
@@ -43,9 +48,7 @@
             bool isLast = index == Points.Count - 1;
 
             <rect x="@Format(x)" y="@Format(Math.Min(y, zero))" width="@Format(barWidth)" height="@Format(Math.Max(height, point.Value == 0 ? 0 : 1.5))" rx="3"
-                  class="@(point.Value < 0 ? "neg" : "pos")" opacity="@(isLast || !FadeOlder ? "1" : ".7")">
-                <title>@point.Label: @WorkFormat.Money(point.Value, currency: Currency)</title>
-            </rect>
+                  class="@(point.Value < 0 ? "neg" : "pos")" opacity="@(isLast || !FadeOlder || index == _selected ? "1" : ".7")" />
 
             @if (ShowLabel(index))
             {
@@ -59,6 +62,20 @@
 
             <polyline points="@line" fill="none" class="cum" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round" />
             <circle cx="@Format(4 + slot * (running.Count - 1) + slot / 2)" cy="@Format(Y(running[^1]))" r="3.5" class="cum-dot" />
+
+            @if (_selected is { } dot && dot < running.Count && dot != running.Count - 1)
+            {
+                <circle cx="@Format(4 + slot * dot + slot / 2)" cy="@Format(Y(running[dot]))" r="3.5" class="cum-dot" />
+            }
+        }
+
+        @for (int index = 0; index < Points.Count; index++)
+        {
+            int hit = index;
+
+            <rect x="@Format(4 + slot * index)" y="0" width="@Format(slot)" height="@Height" class="cs-chart-hit" @onclick="() => Select(hit)">
+                <title>@Points[index].Label: @WorkFormat.Money(Points[index].Value, currency: Currency)</title>
+            </rect>
         }
     </svg>
 
@@ -68,6 +85,19 @@
             <span><i class="wk-legend-pos"></i>Por dia</span>
             <span><i class="wk-legend-cum"></i>Acumulado</span>
         </div>
+    }
+
+    @if (_selected is { } chosen && chosen < Points.Count)
+    {
+        <p class="cs-chart-readout" aria-live="polite">
+            <strong>@Points[chosen].Label</strong>
+            <span class="@WorkFormat.Tone(Points[chosen].Value)">@WorkFormat.Money(Points[chosen].Value, currency: Currency)</span>
+            @if (ShowCumulative)
+            {
+                decimal cumulative = Points.Take(chosen + 1).Sum(p => p.Value);
+                <span class="muted">acumulado @WorkFormat.Money(cumulative, currency: Currency)</span>
+            }
+        </p>
     }
 </div>
 
@@ -93,6 +123,22 @@
 
     [Parameter]
     public bool FadeOlder { get; set; } = true;
+
+    private int? _selected;
+    private string? _range;
+
+    protected override void OnParametersSet()
+    {
+        string range = Points.Count == 0 ? string.Empty : $"{Points[0].Label}|{Points[^1].Label}|{Points.Count}";
+
+        if (range != _range)
+        {
+            _range = range;
+            _selected = null;
+        }
+    }
+
+    private void Select(int index) => _selected = _selected == index ? null : index;
 
     private bool ShowLabel(int index) => Points.Count <= 14 || index % (int)Math.Ceiling(Points.Count / 10.0) == 0 || index == Points.Count - 1;
 

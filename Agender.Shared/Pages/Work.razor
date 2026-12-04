@@ -104,17 +104,26 @@
                 }
                 else
                 {
+                    (LedgerSource Source, LedgerTotals Totals)? active = shares.Where(x => x.Source.Key == _activeShare).Select(x => ((LedgerSource, LedgerTotals)?)x).FirstOrDefault();
+
                     <div class="wk-donut">
-                        <CasaDonut Items="@([.. shares.Select(x => new CasaDonut.Slice(x.Source.Name, x.Totals.Gains, x.Source.Color))])"
-                                   Caption="Ganhos" Center="@WorkFormat.Money(_monthTotals.Gains, signed: false)" Size="180" />
+                        <CasaDonut Items="@([.. shares.Select(x => new CasaDonut.Slice(x.Source.Key, x.Totals.Gains, x.Source.Color))])"
+                                   Active="@active?.Source.Key"
+                                   Caption="@(active?.Source.Name ?? "Ganhos")"
+                                   Center="@WorkFormat.Money(active?.Totals.Gains ?? _monthTotals.Gains, signed: false)" Size="180" />
                     </div>
-                    <ul class="wk-rank">
+                    <ul class="wk-rank wk-rank-pick">
                         @foreach ((LedgerSource source, LedgerTotals totals) in shares)
                         {
+                            string key = source.Key;
+
                             <li>
-                                <span class="wk-rank-name"><i class="wk-dot" style="background:@source.Color"></i>@source.Name</span>
-                                <span class="wk-rank-count">@Share(totals.Gains, _monthTotals.Gains)</span>
-                                <strong class="win">@WorkFormat.Money(totals.Gains, signed: false)</strong>
+                                <button type="button" class="@(active is null || key == _activeShare ? string.Empty : "dim")" aria-pressed="@(key == _activeShare ? "true" : "false")"
+                                        @onclick="() => _activeShare = _activeShare == key ? null : key">
+                                    <span class="wk-rank-name"><i class="wk-dot" style="background:@source.Color"></i>@source.Name</span>
+                                    <span class="wk-rank-count">@Share(totals.Gains, _monthTotals.Gains)</span>
+                                    <strong class="win">@WorkFormat.Money(totals.Gains, signed: false)</strong>
+                                </button>
                             </li>
                         }
                     </ul>
@@ -172,6 +181,7 @@
     private IReadOnlyList<LedgerItem> _items = [];
     private DateOnly _month0;
     private bool _loading = true;
+    private string? _activeShare;
     private LedgerTotals _monthTotals = LedgerTotals.Empty;
     private LedgerTotals _previousTotals = LedgerTotals.Empty;
     private LedgerTotals _yearTotals = LedgerTotals.Empty;
