@@ -29,10 +29,15 @@ public static class IncomeLedger
 
     public static string TradesName(string? customName) => string.IsNullOrWhiteSpace(customName) ? DefaultTradesName : customName;
 
-    public static LedgerSource TradesSource(string? customName) => new(TradesKey, TradesName(customName), "📈", TradesColor, true);
+    public static string ResolveTradesColor(string? customColor) => customColor ?? TradesColor;
+
+    public static string SourceColor(IncomeSourceDto source) => source.CustomColor ?? EntryColorStyle.Hex(source.Color);
+
+    public static LedgerSource TradesSource(string? customName, string? customColor = null) =>
+        new(TradesKey, TradesName(customName), "📈", ResolveTradesColor(customColor), true);
 
     public static LedgerSource ToSource(IncomeSourceDto source) =>
-        new(SourceKey(source.Id), source.Name, string.IsNullOrEmpty(source.Emoji) ? "💼" : source.Emoji, EntryColorStyle.Hex(source.Color), false, source.Currency);
+        new(SourceKey(source.Id), source.Name, string.IsNullOrEmpty(source.Emoji) ? "💼" : source.Emoji, SourceColor(source), false, source.Currency);
 
     public static string SourceKey(Guid sourceId) => sourceId.ToString("N");
 

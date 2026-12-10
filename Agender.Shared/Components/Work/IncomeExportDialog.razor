@@ -97,7 +97,7 @@
     [Parameter]
     public EventCallback OnClose { get; set; }
 
-    private IReadOnlyList<LedgerSource> AllSources => [IncomeLedger.TradesSource(Settings.Current.TradesName), .. Sources.Select(IncomeLedger.ToSource)];
+    private IReadOnlyList<LedgerSource> AllSources => [IncomeLedger.TradesSource(Settings.Current.TradesName, Settings.Current.TradesColor), .. Sources.Select(IncomeLedger.ToSource)];
 
     private bool AllSelected => _selected.Count == AllSources.Count;
 

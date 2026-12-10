@@ -21,7 +21,9 @@ public class UserSettingsService(IUserDbContextFactory contextFactory) : IUserSe
             || !UserSettings.StartScrollOptions.Contains(settings.StartScrollMinute)
             || !UserSettings.TimerRoundingOptions.Contains(settings.TimerRoundingMinutes)
             || settings.CasaTabs?.Length > UserSettings.CasaTabsMaxLength
-            || settings.TradesName?.Length > UserSettings.TradesNameMaxLength)
+            || settings.TradesName?.Length > UserSettings.TradesNameMaxLength
+            || !ColorHex.IsValid(settings.TradesColor)
+            || settings.WorkTabs?.Length > UserSettings.WorkTabsMaxLength)
         {
             throw new ArgumentException("A setting is not one of the allowed options.");
         }
@@ -49,6 +51,8 @@ public class UserSettingsService(IUserDbContextFactory contextFactory) : IUserSe
             existing.RemoveFromAgendaWhenCompleted = settings.RemoveFromAgendaWhenCompleted;
             existing.CasaTabs = settings.CasaTabs;
             existing.TradesName = settings.TradesName;
+            existing.TradesColor = settings.TradesColor;
+            existing.WorkTabs = settings.WorkTabs;
         }
 
         await context.SaveChangesAsync(cancellationToken);

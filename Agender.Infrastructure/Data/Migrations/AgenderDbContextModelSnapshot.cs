@@ -967,6 +967,10 @@ namespace Agender.Infrastructure.Data.Migrations
                         .HasColumnType("TEXT")
                         .HasDefaultValue("Eur");
 
+                    b.Property<string>("CustomColor")
+                        .HasMaxLength(7)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Emoji")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -1833,6 +1837,10 @@ namespace Agender.Infrastructure.Data.Migrations
                     b.Property<int>("TimerRoundingMinutes")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("TradesColor")
+                        .HasMaxLength(7)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("TradesName")
                         .HasMaxLength(40)
                         .HasColumnType("TEXT");
@@ -1846,6 +1854,10 @@ namespace Agender.Infrastructure.Data.Migrations
 
                     b.Property<bool>("WeekStartsOnSunday")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("WorkTabs")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 

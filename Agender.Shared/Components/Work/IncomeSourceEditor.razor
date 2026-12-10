@@ -3,7 +3,7 @@
 
 <Modal Title="@(Source is null ? "Nova fonte de rendimento" : $"Editar {Source.Name}")" OnClose="OnClose" OnSubmit="SaveAsync">
     <ChildContent>
-        <div class="wk-source-preview" style="--src:@EntryColorStyle.Hex(_color)">
+        <div class="wk-source-preview" style="--src:@(_customColor ?? EntryColorStyle.Hex(_color))">
             <span class="wk-source-badge">@(string.IsNullOrEmpty(_emoji) ? "💼" : _emoji)</span>
             <span>
                 <strong>@(string.IsNullOrWhiteSpace(_name) ? "Nome da fonte" : _name.Trim())</strong>
@@ -27,13 +27,7 @@
 
         <div class="cs-field">
             <span>Cor</span>
-            <div class="cs-swatches" role="radiogroup" aria-label="Cor">
-                @foreach (EntryColor color in EntryColorStyle.Palette)
-                {
-                    <button type="button" role="radio" aria-checked="@(_color == color ? "true" : "false")" aria-label="@EntryColorStyle.Label(color)"
-                            class="cs-swatch @(_color == color ? "on" : string.Empty)" style="background:@EntryColorStyle.Hex(color)" @onclick="() => _color = color"></button>
-                }
-            </div>
+            <ColorPicker @bind-Value="_color" @bind-CustomValue="_customColor" />
         </div>
 
         <label class="cs-field">Moeda em que recebes
@@ -88,6 +82,7 @@
     private string _name = string.Empty;
     private string _emoji = WorkFormat.Emojis[0];
     private EntryColor _color = EntryColor.Teal;
+    private string? _customColor;
     private IncomeCurrency _currency = IncomeCurrency.Eur;
     private bool _archived;
     private bool _includeInReport = true;
@@ -113,6 +108,7 @@
             _name = Source.Name;
             _emoji = Source.Emoji;
             _color = Source.Color;
+            _customColor = Source.CustomColor;
             _currency = Source.Currency;
             _archived = Source.IsArchived;
             _includeInReport = !Source.ExcludeFromReport;
@@ -130,7 +126,7 @@
 
         try
         {
-            IncomeSourceInput input = new(_name.Trim(), _emoji, _color, _archived, _currency, !_includeInReport);
+            IncomeSourceInput input = new(_name.Trim(), _emoji, _color, _archived, _currency, !_includeInReport, _customColor);
             IncomeSourceDto saved = Source is null
                 ? await IncomeService.CreateSourceAsync(input)
                 : await IncomeService.UpdateSourceAsync(Source.Id, input);

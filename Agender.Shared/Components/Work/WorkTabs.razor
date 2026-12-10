@@ -9,34 +9,152 @@
         <Icon Name="IconName.BarChart" Size="16" />
         <span>Resumo</span>
     </NavLink>
-    <NavLink class="cs-tab" href="trabalho/trades" Match="NavLinkMatch.Prefix">
-        <span aria-hidden="true">📈</span>
-        <span>@IncomeLedger.TradesName(Settings.Current.TradesName)</span>
-    </NavLink>
-    @foreach (IncomeSourceDto source in Sources.Where(s => !s.IsArchived))
+    @foreach (TabItem tab in OrderedTabs)
     {
-        <NavLink class="cs-tab" href="@($"trabalho/fonte/{source.Id}")" Match="NavLinkMatch.Prefix">
-            <span aria-hidden="true">@(string.IsNullOrEmpty(source.Emoji) ? "💼" : source.Emoji)</span>
-            <span>@source.Name</span>
-        </NavLink>
+        <span @key="tab.Key"
+              @ondragstart="() => _dragKey = tab.Key"
+              @ondragenter="() => _dropKey = tab.Key" @ondragenter:preventDefault
+              @ondragover:preventDefault
+              @ondrop="() => DropAsync(tab.Key)" @ondrop:preventDefault
+              @ondragend="EndDrag">
+            <NavLink class="@TabClass(tab)" href="@tab.Href" Match="NavLinkMatch.Prefix" title="Arrasta para mudar a ordem">
+                <span aria-hidden="true">@tab.Emoji</span>
+                <span>@tab.Label</span>
+            </NavLink>
+        </span>
     }
     <button type="button" class="cs-tab wk-tab-add" @onclick="OnAddSource">
         <Icon Name="IconName.Plus" Size="16" />
         <span>Nova fonte</span>
     </button>
+
+<Popover Label="Organizar separadores" TriggerClass="icon-btn cs-tabs-config" Width="280">
+    <Trigger><Icon Name="IconName.Settings" Size="16" /></Trigger>
+    <ChildContent>
+        @{
+            List<TabItem> tabs = OrderedTabs;
+        }
+        <p class="cs-tabs-menu-title">Separadores do trabalho</p>
+        <p class="cs-hint">Arrasta os separadores na barra ou usa as setas.</p>
+        <ul class="cs-tabs-menu">
+            @for (int i = 0; i < tabs.Count; i++)
+            {
+                TabItem tab = tabs[i];
+                int index = i;
+
+                <li @key="tab.Key">
+                    <span class="wk-tabs-menu-name"><span aria-hidden="true">@tab.Emoji</span><span>@tab.Label</span></span>
+                    <button type="button" class="icon-btn small" aria-label="Subir @tab.Label" disabled="@(index == 0)"
+                            @onclick="() => MoveAsync(index, index - 1)">
+                        <Icon Name="IconName.ArrowUp" Size="14" />
+                    </button>
+                    <button type="button" class="icon-btn small" aria-label="Descer @tab.Label" disabled="@(index == tabs.Count - 1)"
+                            @onclick="() => MoveAsync(index, index + 1)">
+                        <Icon Name="IconName.ArrowDown" Size="14" />
+                    </button>
+                </li>
+            }
+        </ul>
+        <div class="cs-tabs-menu-actions">
+            <button type="button" class="btn btn-ghost btn-sm" @onclick="() => SaveLayoutAsync(null)">Repor ordem original</button>
+        </div>
+    </ChildContent>
+</Popover>
 </nav>
 </ScrollArrows>
 
 @code {
+    private const char Separator = ',';
+
+    private string? _dragKey;
+    private string? _dropKey;
+
     [Parameter]
     public IReadOnlyList<IncomeSourceDto> Sources { get; set; } = [];
 
     [Parameter]
     public EventCallback OnAddSource { get; set; }
 
+    private List<TabItem> OrderedTabs
+    {
+        get
+        {
+            List<TabItem> defaults =
+            [
+                new(IncomeLedger.TradesKey, "trabalho/trades", IncomeLedger.TradesName(Settings.Current.TradesName), "📈"),
+                .. Sources.Where(s => !s.IsArchived).Select(s => new TabItem(
+                    IncomeLedger.SourceKey(s.Id), $"trabalho/fonte/{s.Id}", s.Name, string.IsNullOrEmpty(s.Emoji) ? "💼" : s.Emoji))
+            ];
+
+            List<TabItem> ordered = [];
+
+            foreach (string key in (Settings.Current.WorkTabs ?? string.Empty).Split(Separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                TabItem? tab = defaults.FirstOrDefault(t => t.Key == key);
+
+                if (tab is not null && !ordered.Contains(tab))
+                {
+                    ordered.Add(tab);
+                }
+            }
+
+            ordered.AddRange(defaults.Where(t => !ordered.Contains(t)));
+            return ordered;
+        }
+    }
+
     protected override void OnInitialized() => Settings.Changed += OnSettingsChanged;
 
     private void OnSettingsChanged() => _ = InvokeAsync(StateHasChanged);
 
+    private string TabClass(TabItem tab) =>
+        tab.Key == _dragKey ? "cs-tab is-dragging"
+        : tab.Key == _dropKey && _dragKey is not null ? "cs-tab is-drop"
+        : "cs-tab";
+
+    private async Task DropAsync(string targetKey)
+    {
+        string? dragKey = _dragKey;
+        EndDrag();
+
+        if (dragKey is null || dragKey == targetKey)
+        {
+            return;
+        }
+
+        List<TabItem> tabs = OrderedTabs;
+        int from = tabs.FindIndex(t => t.Key == dragKey);
+        int to = tabs.FindIndex(t => t.Key == targetKey);
+
+        if (from >= 0 && to >= 0)
+        {
+            await MoveAsync(from, to);
+        }
+    }
+
+    private void EndDrag()
+    {
+        _dragKey = null;
+        _dropKey = null;
+    }
+
+    private async Task MoveAsync(int from, int to)
+    {
+        List<TabItem> tabs = OrderedTabs;
+        TabItem tab = tabs[from];
+        tabs.RemoveAt(from);
+        tabs.Insert(to, tab);
+        await SaveLayoutAsync(string.Join(Separator, tabs.Select(t => t.Key)));
+    }
+
+    private async Task SaveLayoutAsync(string? layout)
+    {
+        UserSettings updated = Settings.Current.Clone();
+        updated.WorkTabs = layout;
+        await Settings.SaveAsync(updated);
+    }
+
     public void Dispose() => Settings.Changed -= OnSettingsChanged;
+
+    private sealed record TabItem(string Key, string Href, string Label, string Emoji);
 }

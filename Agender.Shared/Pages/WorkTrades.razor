@@ -6,7 +6,7 @@
 
 <PageTitle>@TradesName · Trabalho · Agender</PageTitle>
 
-<div class="page wk-page" style="--src:@IncomeLedger.TradesColor">
+<div class="page wk-page" style="--src:@IncomeLedger.ResolveTradesColor(Settings.Current.TradesColor)">
     <PageHeader Title="Trabalho" Subtitle="Onde estás a ganhar (e a perder) dinheiro fora do salário.">
         <button type="button" class="btn btn-ghost" @onclick="() => OpenExport(IncomeLedger.TradesKey)">
             <Icon Name="IconName.Download" Size="16" /> PDF
@@ -26,7 +26,7 @@
             <button type="button" class="icon-btn" aria-label="Mês seguinte" @onclick="() => ShiftMonthAsync(1)"><Icon Name="IconName.ChevronRight" Size="18" /></button>
             <button type="button" class="btn btn-ghost btn-sm" @onclick="GoToTodayAsync">Hoje</button>
         </div>
-        <button type="button" class="icon-btn wk-hero-edit" aria-label="Mudar o nome" title="Mudar o nome" @onclick="OpenRename"><Icon Name="IconName.Pencil" Size="18" /></button>
+        <button type="button" class="icon-btn wk-hero-edit" aria-label="Mudar o nome e a cor" title="Mudar o nome e a cor" @onclick="OpenRename"><Icon Name="IconName.Pencil" Size="18" /></button>
     </section>
 
     @if (_loading && _trades.Count == 0)
@@ -202,12 +202,16 @@
 
 @if (_renameOpen)
 {
-    <Modal Title="Mudar o nome" OnClose="CloseRename" OnSubmit="SaveNameAsync">
+    <Modal Title="Nome e cor" OnClose="CloseRename" OnSubmit="SaveNameAsync">
         <ChildContent>
             <label class="cs-field">Nome
                 <input class="field" maxlength="@UserSettings.TradesNameMaxLength" placeholder="@IncomeLedger.DefaultTradesName" @bind="_newName" @bind:event="oninput" autofocus />
             </label>
             <p class="cs-hint">Aparece no separador, no resumo e no relatório PDF. Deixa vazio para voltar a «@IncomeLedger.DefaultTradesName».</p>
+            <div class="cs-field">
+                <span>Cor</span>
+                <ColorPicker @bind-Value="_newPreset" @bind-CustomValue="_newCustomColor" />
+            </div>
         </ChildContent>
         <Footer>
             <span class="spacer"></span>
@@ -240,6 +244,8 @@
     private bool _renameOpen;
     private bool _savingName;
     private string _newName = string.Empty;
+    private EntryColor _newPreset = EntryColor.Indigo;
+    private string? _newCustomColor;
 
     private string TradesName => IncomeLedger.TradesName(Settings.Current.TradesName);
 
@@ -283,6 +289,10 @@
     private void OpenRename()
     {
         _newName = TradesName;
+        string current = IncomeLedger.ResolveTradesColor(Settings.Current.TradesColor);
+        EntryColor? preset = EntryColorStyle.Palette.Where(c => string.Equals(EntryColorStyle.Hex(c), current, StringComparison.OrdinalIgnoreCase)).Cast<EntryColor?>().FirstOrDefault();
+        _newPreset = preset ?? EntryColor.Indigo;
+        _newCustomColor = preset is null ? current : null;
         _renameOpen = true;
     }
 
@@ -299,6 +309,8 @@
         string trimmed = _newName.Trim();
         UserSettings updated = Settings.Current.Clone();
         updated.TradesName = trimmed.Length == 0 || trimmed == IncomeLedger.DefaultTradesName ? null : trimmed;
+        string color = _newCustomColor ?? EntryColorStyle.Hex(_newPreset);
+        updated.TradesColor = string.Equals(color, IncomeLedger.TradesColor, StringComparison.OrdinalIgnoreCase) ? null : color;
 
         if (await Settings.SaveAsync(updated))
         {

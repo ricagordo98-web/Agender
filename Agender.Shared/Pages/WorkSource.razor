@@ -5,7 +5,7 @@
 
 <PageTitle>@(_source?.Name ?? "Fonte") · Trabalho · Agender</PageTitle>
 
-<div class="page wk-page wk-source-page" style="--src:@(_source is null ? "var(--accent)" : EntryColorStyle.Hex(_source.Color))">
+<div class="page wk-page wk-source-page" style="--src:@(_source is null ? "var(--accent)" : IncomeLedger.SourceColor(_source))">
     <PageHeader Title="Trabalho" Subtitle="Onde estás a ganhar (e a perder) dinheiro fora do salário.">
         <button type="button" class="btn btn-ghost" @onclick="() => OpenExport(_source is null ? null : IncomeLedger.SourceKey(_source.Id))">
             <Icon Name="IconName.Download" Size="16" /> PDF

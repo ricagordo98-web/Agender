@@ -224,6 +224,8 @@ public class AgenderDbContext(DbContextOptions<AgenderDbContext> options) : Iden
             entity.HasIndex(UserIdProperty).IsUnique();
             entity.Property(s => s.CasaTabs).HasMaxLength(Shared.Domain.UserSettings.CasaTabsMaxLength);
             entity.Property(s => s.TradesName).HasMaxLength(Shared.Domain.UserSettings.TradesNameMaxLength);
+            entity.Property(s => s.TradesColor).HasMaxLength(ColorHex.Length);
+            entity.Property(s => s.WorkTabs).HasMaxLength(Shared.Domain.UserSettings.WorkTabsMaxLength);
         });
 
         modelBuilder.Entity<AgendaShare>(entity =>
@@ -278,6 +280,7 @@ public class AgenderDbContext(DbContextOptions<AgenderDbContext> options) : Iden
             entity.Property(s => s.Name).HasMaxLength(IncomeSource.NameMaxLength);
             entity.Property(s => s.Emoji).HasMaxLength(IncomeSource.EmojiMaxLength);
             entity.Property(s => s.Color).HasConversion<string>().HasMaxLength(20);
+            entity.Property(s => s.CustomColor).HasMaxLength(ColorHex.Length);
             entity.Property(s => s.Currency).HasConversion<string>().HasMaxLength(8).HasDefaultValue(IncomeCurrency.Eur).HasSentinel(IncomeCurrency.Eur);
         });
 

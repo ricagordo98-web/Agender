@@ -71,6 +71,8 @@ public record UserSettingsDto(
     int StartScrollMinute = 0,
     int TimerRoundingMinutes = 0,
     string? CasaTabs = null,
-    string? TradesName = null);
+    string? TradesName = null,
+    string? TradesColor = null,
+    string? WorkTabs = null);
 
 public record AgendaDto(Guid Id, string Name, EntryColor Color, bool IsVisible, bool IsActive, bool IsDefault, DateTime CreatedAt, string? CustomColor = null);

@@ -60,6 +60,8 @@ public class IncomeSource
 
     public EntryColor Color { get; set; } = EntryColor.Indigo;
 
+    public string? CustomColor { get; set; }
+
     public IncomeCurrency Currency { get; set; } = IncomeCurrency.Eur;
 
     public bool IsArchived { get; set; }

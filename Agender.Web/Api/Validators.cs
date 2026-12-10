@@ -85,6 +85,8 @@ public class UserSettingsDtoValidator : AbstractValidator<UserSettingsDto>
         RuleFor(s => s.TimerRoundingMinutes).Must(UserSettings.TimerRoundingOptions.Contains);
         RuleFor(s => s.CasaTabs).MaximumLength(UserSettings.CasaTabsMaxLength);
         RuleFor(s => s.TradesName).MaximumLength(UserSettings.TradesNameMaxLength);
+        RuleFor(s => s.TradesColor).Must(ColorHex.IsValid).WithMessage("The color must be in the #RRGGBB format.");
+        RuleFor(s => s.WorkTabs).MaximumLength(UserSettings.WorkTabsMaxLength);
     }
 }
 
@@ -105,6 +107,7 @@ public class IncomeSourceInputValidator : AbstractValidator<IncomeSourceInput>
         RuleFor(s => s.Name).NotEmpty().MaximumLength(IncomeSource.NameMaxLength);
         RuleFor(s => s.Emoji).NotNull().MaximumLength(IncomeSource.EmojiMaxLength);
         RuleFor(s => s.Color).IsInEnum();
+        RuleFor(s => s.CustomColor).Must(ColorHex.IsValid).WithMessage("The color must be in the #RRGGBB format.");
         RuleFor(s => s.Currency).IsInEnum();
     }
 }
