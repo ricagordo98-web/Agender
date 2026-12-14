@@ -57,6 +57,7 @@ public static class ApiEndpoints
         api.MapGroup("/casa").MapCasa();
         MapTrader(api.MapGroup("/trader"));
         MapIncome(api.MapGroup("/income"));
+        MapBanks(api.MapGroup("/banks"));
 
         app.MapGroup("/api/integrations/trader")
             .RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = TraderKeyAuthenticationHandler.Scheme })
@@ -316,6 +317,9 @@ public static class ApiEndpoints
 
         group.MapGet("/sources/{id:guid}/platforms", async (Guid id, IIncomeService service, CancellationToken ct) => await service.GetPlatformsAsync(id, ct));
 
+        group.MapGet("/sources/{id:guid}/last-account", async (Guid id, IIncomeService service, CancellationToken ct) =>
+            new LastAccountDto(await service.GetLastAccountAsync(id, ct)));
+
         group.MapGet("/entries", async (DateOnly from, DateOnly to, Guid? sourceId, IIncomeService service, CancellationToken ct) =>
             await service.GetEntriesAsync(from, to, sourceId, ct));
 
@@ -328,6 +332,61 @@ public static class ApiEndpoints
         group.MapDelete("/entries/{id:guid}", async (Guid id, IIncomeService service, CancellationToken ct) =>
         {
             await service.DeleteEntryAsync(id, ct);
+            return Results.NoContent();
+        });
+    }
+
+    private static void MapBanks(RouteGroupBuilder group)
+    {
+        group.MapGet("/accounts", async (IBankService service, CancellationToken ct) => await service.GetAccountsAsync(ct));
+
+        group.MapPost("/accounts", async (BankAccountInput input, IBankService service, CancellationToken ct) =>
+            await service.CreateAccountAsync(input, ct)).AddEndpointFilter<ValidationFilter<BankAccountInput>>();
+
+        group.MapPut("/accounts/order", async (BankAccountOrderInput input, IBankService service, CancellationToken ct) =>
+        {
+            await service.ReorderAccountsAsync(input.AccountIds, ct);
+            return Results.NoContent();
+        });
+
+        group.MapGet("/accounts/names", async (IBankService service, CancellationToken ct) => await service.GetBankNamesAsync(ct));
+
+        group.MapPut("/accounts/{id:guid}", async (Guid id, BankAccountInput input, IBankService service, CancellationToken ct) =>
+            await service.UpdateAccountAsync(id, input, ct)).AddEndpointFilter<ValidationFilter<BankAccountInput>>();
+
+        group.MapDelete("/accounts/{id:guid}", async (Guid id, IBankService service, CancellationToken ct) =>
+        {
+            await service.DeleteAccountAsync(id, ct);
+            return Results.NoContent();
+        });
+
+        group.MapGet("/accounts/{id:guid}/income", async (Guid id, IBankService service, CancellationToken ct) => await service.GetLinkedEntriesAsync(id, ct));
+
+        group.MapGet("/income", async (IBankService service, CancellationToken ct) => await service.GetLinkedEntriesAsync(null, ct));
+
+        group.MapPost("/accounts/{id:guid}/cards", async (Guid id, BankCardInput input, IBankService service, CancellationToken ct) =>
+            await service.CreateCardAsync(id, input, ct)).AddEndpointFilter<ValidationFilter<BankCardInput>>();
+
+        group.MapPut("/cards/{id:guid}", async (Guid id, BankCardInput input, IBankService service, CancellationToken ct) =>
+            await service.UpdateCardAsync(id, input, ct)).AddEndpointFilter<ValidationFilter<BankCardInput>>();
+
+        group.MapDelete("/cards/{id:guid}", async (Guid id, IBankService service, CancellationToken ct) =>
+        {
+            await service.DeleteCardAsync(id, ct);
+            return Results.NoContent();
+        });
+
+        group.MapGet("/snapshots", async (Guid? accountId, IBankService service, CancellationToken ct) => await service.GetSnapshotsAsync(accountId, ct));
+
+        group.MapPost("/accounts/{id:guid}/snapshots", async (Guid id, BalanceSnapshotInput input, IBankService service, CancellationToken ct) =>
+            await service.RecordSnapshotAsync(id, input, ct)).AddEndpointFilter<ValidationFilter<BalanceSnapshotInput>>();
+
+        group.MapPut("/snapshots/{id:guid}", async (Guid id, BalanceSnapshotInput input, IBankService service, CancellationToken ct) =>
+            await service.UpdateSnapshotAsync(id, input, ct)).AddEndpointFilter<ValidationFilter<BalanceSnapshotInput>>();
+
+        group.MapDelete("/snapshots/{id:guid}", async (Guid id, IBankService service, CancellationToken ct) =>
+        {
+            await service.DeleteSnapshotAsync(id, ct);
             return Results.NoContent();
         });
     }

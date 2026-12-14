@@ -1,0 +1,276 @@
+@page "/bancos"
+@attribute [Authorize]
+@using Agender.Shared.Reports
+@inject IBankService BankService
+@inject IIncomeService IncomeService
+@inject IToastService Toasts
+@inject NavigationManager Navigation
+@inject AgendaStore Store
+
+<PageTitle>Bancos · Agender</PageTitle>
+
+<div class="page wk-page bk-page">
+    <PageHeader Title="Bancos" Subtitle="As tuas contas e cartões, com o último saldo de cada uma e o que entrou do Trabalho.">
+        <button type="button" class="btn btn-primary" @onclick="() => _editorOpen = true">
+            <Icon Name="IconName.Plus" Size="16" /> Nova conta
+        </button>
+    </PageHeader>
+
+    @if (_loading)
+    {
+        <div class="card wk-skeleton" aria-busy="true"></div>
+    }
+    else if (_accounts.Count == 0)
+    {
+        <EmptyState Symbol="IconName.Bank" Title="Ainda não tens contas" Description="Cria a primeira conta ou cartão para começares a registar saldos e a ligar os ganhos do Trabalho." />
+    }
+    else
+    {
+        <section class="wk-kpis" aria-label="Resumo">
+            <div class="card wk-kpi feature">
+                <small>Património</small>
+                <strong>@Money(NetWorthEur)</strong>
+                <span>soma dos últimos saldos (dívidas a subtrair)</span>
+            </div>
+            <div class="card wk-kpi">
+                <small>Recebido do Trabalho</small>
+                <strong class="@(ReceivedEur > 0 ? "win" : string.Empty)">@Money(ReceivedEur, signed: true)</strong>
+                <span>desde os últimos saldos registados</span>
+            </div>
+            <div class="card wk-kpi">
+                <small>Dívida de cartões</small>
+                <strong class="@(CreditDebtEur > 0 ? "loss" : string.Empty)">@Money(CreditDebtEur)</strong>
+                <span>@WorkFormat.Count(Active.Count(a => BankAccountTypes.IsCredit(a.Type)), "cartão de crédito", "cartões de crédito")</span>
+            </div>
+            <div class="card wk-kpi @(OldestUpdate is { } stale && stale.Days > StaleDays ? "pending" : string.Empty)">
+                <small>Saldo mais antigo</small>
+                @if (OldestUpdate is { } oldest)
+                {
+                    <strong>@WorkFormat.Count(oldest.Days, "dia", "dias")</strong>
+                    <span>@oldest.Account.Name</span>
+                }
+                else
+                {
+                    <strong>—</strong>
+                    <span>ainda sem saldos registados</span>
+                }
+            </div>
+        </section>
+
+        @if (OtherCurrencies.Count > 0)
+        {
+            <p class="bk-other-currencies">
+                Noutras moedas:
+                @foreach ((IncomeCurrency currency, decimal amount) in OtherCurrencies)
+                {
+                    <strong>@WorkFormat.Money(amount, false, currency)</strong>
+                }
+            </p>
+        }
+
+        @if (_snapshots.Count > 0)
+        {
+            <section class="card wk-panel" aria-label="Evolução do património">
+                <header class="cs-card-head"><h2>Evolução do património</h2><span class="wk-head-note">últimos 12 meses · em €</span></header>
+                <CasaLine Title="Evolução do património" Labels="@([.. _history.Select(p => p.Month.ToString("MMM yy", WorkFormat.Culture))])"
+                          Series="@([new CasaLine.LineSeries("Património", EntryColorStyle.Hex(EntryColor.Indigo), [.. _history.Select(p => (double)p.Amount)])])" />
+            </section>
+        }
+
+        @foreach (IGrouping<string, BankAccountDto> group in Groups)
+        {
+            <section class="bk-group" aria-label="@group.Key">
+                <h2 class="bk-group-title">@group.Key</h2>
+                <div class="wk-sources">
+                    @foreach (BankAccountDto account in group)
+                    {
+                        BalanceSnapshotDto? balance = BankLedger.CurrentBalance(account.Id, _snapshots);
+                        ReceivedSince received = BankLedger.Received(account, balance, _linked, _sources);
+                        bool expiring = account.Cards.Any(c => BankLedger.IsExpiringSoon(c, Store.Today));
+
+                        <a @key="account.Id" class="card wk-source-card bk-account @DragClass(account.Id)" href="bancos/conta/@account.Id" style="--src:@BankLedger.AccountColor(account)"
+                           title="Arrasta para mudar a ordem"
+                           @ondragstart="() => _dragId = account.Id"
+                           @ondragenter="() => _dropId = account.Id" @ondragenter:preventDefault
+                           @ondragover:preventDefault
+                           @ondrop="() => DropAsync(account.Id)" @ondrop:preventDefault
+                           @ondragend="EndDrag">
+                            <span class="wk-source-badge">@BankLedger.AccountEmoji(account)</span>
+                            <span class="wk-source-info">
+                                <span class="wk-source-name">@account.Name</span>
+                                <span class="wk-source-meta">
+                                    @BankAccountTypes.Name(account.Type)
+                                    @if (expiring)
+                                    {
+                                        <span class="wk-chip pending-chip">Cartão a expirar</span>
+                                    }
+                                </span>
+                            </span>
+                            <span class="wk-source-figures">
+                                @if (balance is null)
+                                {
+                                    <strong class="wk-source-value flat">Sem saldo</strong>
+                                }
+                                else
+                                {
+                                    <strong class="wk-source-value @(BankAccountTypes.IsCredit(account.Type) && balance.Amount > 0 ? "loss" : string.Empty)">@WorkFormat.Money(balance.Amount, false, account.Currency)</strong>
+                                    <small>a @balance.Date.ToString("d MMM yyyy", WorkFormat.Culture)</small>
+                                }
+                                @if (received.Count > 0)
+                                {
+                                    <small class="win">@WorkFormat.Money(received.Amount, true, account.Currency) desde então</small>
+                                }
+                            </span>
+                        </a>
+                    }
+                </div>
+            </section>
+        }
+
+        @if (Archived.Count > 0)
+        {
+            <details class="bk-archived">
+                <summary>@WorkFormat.Count(Archived.Count, "conta arquivada", "contas arquivadas")</summary>
+                <div class="wk-sources">
+                    @foreach (BankAccountDto account in Archived)
+                    {
+                        <a class="card wk-source-card" href="bancos/conta/@account.Id" style="--src:@BankLedger.AccountColor(account)">
+                            <span class="wk-source-badge">@BankLedger.AccountEmoji(account)</span>
+                            <span class="wk-source-info">
+                                <span class="wk-source-name">@account.Name</span>
+                                <span class="wk-source-meta">@(string.IsNullOrEmpty(account.Bank) ? BankAccountTypes.Name(account.Type) : account.Bank)</span>
+                            </span>
+                        </a>
+                    }
+                </div>
+            </details>
+        }
+    }
+</div>
+
+@if (_editorOpen)
+{
+    <BankAccountEditor OnSaved="OnCreatedAsync" OnClose="() => _editorOpen = false" />
+}
+
+@code {
+    private const int StaleDays = 30;
+    private const int HistoryMonths = 12;
+    private const string NoBank = "Sem banco";
+
+    private List<BankAccountDto> _accounts = [];
+    private IReadOnlyList<BalanceSnapshotDto> _snapshots = [];
+    private IReadOnlyList<IncomeEntryDto> _linked = [];
+    private IReadOnlyList<IncomeSourceDto> _sources = [];
+    private IReadOnlyList<NetWorthPoint> _history = [];
+    private IReadOnlyList<(IncomeCurrency Currency, decimal Amount)> _netWorth = [];
+    private bool _loading = true;
+    private bool _editorOpen;
+    private Guid? _dragId;
+    private Guid? _dropId;
+
+    private List<BankAccountDto> Active => [.. _accounts.Where(a => !a.IsArchived)];
+
+    private List<BankAccountDto> Archived => [.. _accounts.Where(a => a.IsArchived)];
+
+    private IEnumerable<IGrouping<string, BankAccountDto>> Groups =>
+        Active.GroupBy(a => string.IsNullOrWhiteSpace(a.Bank) ? NoBank : a.Bank.Trim(), StringComparer.CurrentCultureIgnoreCase);
+
+    private decimal NetWorthEur => _netWorth.Where(n => n.Currency == IncomeCurrency.Eur).Sum(n => n.Amount);
+
+    private IReadOnlyList<(IncomeCurrency Currency, decimal Amount)> OtherCurrencies => [.. _netWorth.Where(n => n.Currency != IncomeCurrency.Eur)];
+
+    private decimal ReceivedEur => Active
+        .Where(a => a.Currency == IncomeCurrency.Eur)
+        .Sum(a => BankLedger.Received(a, BankLedger.CurrentBalance(a.Id, _snapshots), _linked, _sources).Amount);
+
+    private decimal CreditDebtEur => Active
+        .Where(a => a.Currency == IncomeCurrency.Eur && BankAccountTypes.IsCredit(a.Type))
+        .Sum(a => BankLedger.CurrentBalance(a.Id, _snapshots)?.Amount ?? 0);
+
+    private (int Days, BankAccountDto Account)? OldestUpdate => Active
+        .Select(a => (Account: a, Balance: BankLedger.CurrentBalance(a.Id, _snapshots)))
+        .Where(x => x.Balance is not null)
+        .OrderBy(x => x.Balance!.Date)
+        .Select(x => ((int, BankAccountDto)?)(Store.Today.DayNumber - x.Balance!.Date.DayNumber, x.Account))
+        .FirstOrDefault();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        _loading = false;
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _accounts = [.. await BankService.GetAccountsAsync()];
+            _snapshots = await BankService.GetSnapshotsAsync();
+            _linked = await BankService.GetLinkedEntriesAsync();
+            _sources = await IncomeService.GetSourcesAsync();
+            _netWorth = BankLedger.NetWorth(_accounts, _snapshots);
+            _history = BankLedger.NetWorthHistory(_accounts, _snapshots, Store.Today, HistoryMonths);
+        }
+        catch (Exception ex) when (ex is NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
+        {
+            Toasts.Show("Não foi possível carregar as contas.", ToastKind.Error);
+        }
+    }
+
+    private Task OnCreatedAsync(BankAccountDto created)
+    {
+        _editorOpen = false;
+        Toasts.Show($"Conta «{created.Name}» criada.", ToastKind.Success);
+        Navigation.NavigateTo($"bancos/conta/{created.Id}");
+        return Task.CompletedTask;
+    }
+
+    private string DragClass(Guid id) =>
+        id == _dragId ? "is-dragging"
+        : id == _dropId && _dragId is not null ? "is-drop"
+        : string.Empty;
+
+    private void EndDrag()
+    {
+        _dragId = null;
+        _dropId = null;
+    }
+
+    private async Task DropAsync(Guid targetId)
+    {
+        Guid? dragId = _dragId;
+        EndDrag();
+
+        if (dragId is not { } moving || moving == targetId)
+        {
+            return;
+        }
+
+        List<BankAccountDto> ordered = [.. Groups.SelectMany(g => g)];
+        int from = ordered.FindIndex(a => a.Id == moving);
+        int to = ordered.FindIndex(a => a.Id == targetId);
+
+        if (from < 0 || to < 0)
+        {
+            return;
+        }
+
+        BankAccountDto account = ordered[from];
+        ordered.RemoveAt(from);
+        ordered.Insert(to, account);
+        ordered.AddRange(Archived);
+
+        try
+        {
+            await BankService.ReorderAccountsAsync([.. ordered.Select(a => a.Id)]);
+            _accounts = [.. ordered.Select((a, index) => a with { SortOrder = index })];
+        }
+        catch (Exception ex) when (ex is NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
+        {
+            Toasts.Show("Não foi possível mudar a ordem.", ToastKind.Error);
+        }
+    }
+
+    private static string Money(decimal value, bool signed = false) => WorkFormat.Money(value, signed);
+}

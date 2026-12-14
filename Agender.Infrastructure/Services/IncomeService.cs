@@ -128,6 +128,17 @@ public class IncomeService(IUserDbContextFactory contextFactory, TimeProvider ti
             .Take(MaxPlatformSuggestions)];
     }
 
+    public async Task<Guid?> GetLastAccountAsync(Guid sourceId, CancellationToken cancellationToken = default)
+    {
+        await using AgenderDbContext context = await contextFactory.CreateAsync(cancellationToken);
+
+        return await context.IncomeEntries.AsNoTracking()
+            .Where(e => e.SourceId == sourceId && e.AccountId != null)
+            .OrderByDescending(e => e.UpdatedAt)
+            .Select(e => e.AccountId)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     private static async Task ApplyAsync(AgenderDbContext context, IncomeSource source, IncomeSourceInput input, CancellationToken cancellationToken)
     {
         string name = input.Name?.Trim() ?? string.Empty;
@@ -210,7 +221,21 @@ public class IncomeService(IUserDbContextFactory contextFactory, TimeProvider ti
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException($"Income source {input.SourceId} was not found.");
 
+        Guid? accountId = input.Status == IncomeEntryStatus.Earned ? input.AccountId : null;
+
+        if (accountId is { } id && id != entry.AccountId)
+        {
+            BankAccount account = await context.BankAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, cancellationToken)
+                ?? throw new ArgumentException("The bank account does not exist.");
+
+            if (account.IsArchived || BankAccountTypes.IsCredit(account.Type) || (account.Currency != currency && account.Currency != IncomeCurrency.Eur))
+            {
+                throw new ArgumentException("The bank account cannot receive this income.");
+            }
+        }
+
         entry.SourceId = input.SourceId;
+        entry.AccountId = accountId;
         entry.Date = input.Date;
         entry.Amount = Math.Round(input.Amount, 2);
         entry.ConvertedAmount = currency == IncomeCurrency.Eur || input.ConvertedAmount is not { } value ? null : Math.Round(value, 2);

@@ -74,6 +74,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ITraderIntegrationService, TraderIntegrationService>();
         services.AddScoped<ITraderIngestService, TraderIngestService>();
         services.AddScoped<IIncomeService, IncomeService>();
+        services.AddScoped<IBankService, BankService>();
 
         services.AddDataProtection();
         services.TryAddSingleton(TimeProvider.System);

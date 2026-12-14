@@ -34,6 +34,7 @@ public enum IconName
     Home,
     Cart,
     Wallet,
+    Bank,
     Gift,
     Target,
     Copy,

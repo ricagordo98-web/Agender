@@ -54,7 +54,7 @@ A new "Bancos" area where the user keeps every bank account and card organised i
 
 ## UI
 - Nav: "Bancos" (`/bancos`) between Trabalho and Relatórios, new `Bank` icon.
-- `/bancos`: KPIs (net worth EUR, received from Work since the last balances, credit card debt, oldest balance update), other-currency subtotals, 12-month net worth line, accounts grouped by bank (emoji, name, type, last balance and date, "+X desde então", expiring card chip), reorder with up/down buttons, archived accounts in a collapsed section, "+ Nova conta".
+- `/bancos`: KPIs (net worth EUR, received from Work since the last balances, credit card debt, oldest balance update), other-currency subtotals, 12-month net worth line, accounts grouped by bank (emoji, name, type, last balance and date, "+X desde então", expiring card chip), reorder by dragging, archived accounts in a collapsed section, "+ Nova conta".
 - `/bancos/conta/{id}`: header with ⋯ actions (edit, delete), balance block with "Registar saldo" (date, amount prefilled with last balance + X, note), details (masked IBAN with show/copy, credit limit, note), cards list with inline add/edit/delete, balance history (line chart + table with difference, edit/delete with undo), income received from Work (entries after the last balance highlighted, unconverted flagged).
 - Account editor modal: name, bank (suggestions), type, currency, emoji, color, IBAN, credit limit (credit only), note, archive.
 

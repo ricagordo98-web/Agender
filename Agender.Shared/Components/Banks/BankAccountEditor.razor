@@ -1,0 +1,240 @@
+@inject IBankService BankService
+@inject IToastService Toasts
+
+<Modal Title="@(Account is null ? "Nova conta" : $"Editar {Account.Name}")" OnClose="OnClose">
+    <ChildContent>
+        <div class="wk-source-preview" style="--src:@(_customColor ?? EntryColorStyle.Hex(_color))">
+            <span class="wk-source-badge">@(string.IsNullOrEmpty(_emoji) ? BankAccountTypes.DefaultEmoji(_type) : _emoji)</span>
+            <span>
+                <strong>@(string.IsNullOrWhiteSpace(_name) ? "Nome da conta" : _name.Trim())</strong>
+                <small>@BankAccountTypes.Name(_type)@(string.IsNullOrWhiteSpace(_bank) ? string.Empty : $" · {_bank.Trim()}") · @IncomeCurrencies.Symbol(_currency)</small>
+            </span>
+        </div>
+
+        <label class="cs-field">Nome
+            <input class="field" maxlength="@BankAccount.NameMaxLength" placeholder="Ex.: Conta ordenado, PayPal, Cartão refeição" @bind="_name" @bind:event="oninput" autofocus />
+        </label>
+
+        <label class="cs-field">Banco
+            <input class="field" list="bk-banks" maxlength="@BankAccount.BankMaxLength" placeholder="Ex.: CGD, Millennium, Revolut" @bind="_bank" @bind:event="oninput" />
+            <datalist id="bk-banks">
+                @foreach (string bank in _banks)
+                {
+                    <option value="@bank"></option>
+                }
+            </datalist>
+        </label>
+
+        <div class="bk-editor-row">
+            <label class="cs-field">Tipo
+                <select class="field" value="@_type" @onchange="OnTypeChanged">
+                    @foreach (BankAccountType type in Enum.GetValues<BankAccountType>())
+                    {
+                        <option value="@type">@BankAccountTypes.DefaultEmoji(type) @BankAccountTypes.Name(type)</option>
+                    }
+                </select>
+            </label>
+
+            <label class="cs-field">Moeda
+                <select class="field" @bind="_currency">
+                    @foreach (IncomeCurrency currency in Enum.GetValues<IncomeCurrency>())
+                    {
+                        <option value="@currency">@IncomeCurrencies.Symbol(currency) · @IncomeCurrencies.Name(currency)</option>
+                    }
+                </select>
+            </label>
+        </div>
+
+        <div class="cs-field">
+            <span>Ícone</span>
+            <div class="cs-emojis" role="radiogroup" aria-label="Ícone">
+                @foreach (string emoji in Emojis)
+                {
+                    <button type="button" role="radio" aria-checked="@(_emoji == emoji ? "true" : "false")" class="@(_emoji == emoji ? "on" : string.Empty)" @onclick="() => _emoji = emoji">@emoji</button>
+                }
+            </div>
+        </div>
+
+        <div class="cs-field">
+            <span>Cor</span>
+            <ColorPicker @bind-Value="_color" @bind-CustomValue="_customColor" />
+        </div>
+
+        <label class="cs-field">IBAN (opcional)
+            <input class="field" maxlength="@(BankAccount.IbanMaxLength + 10)" placeholder="PT50 0000 0000 0000 0000 0000 0" autocomplete="off" @bind="_iban" />
+        </label>
+
+        @if (BankAccountTypes.IsCredit(_type))
+        {
+            <label class="cs-field">Limite de crédito
+                <input class="field" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00" @bind="_creditLimit" />
+            </label>
+        }
+
+        <label class="cs-field">Notas
+            <textarea class="field" rows="3" maxlength="@BankAccount.NoteMaxLength" placeholder="Contactos, condições, anuidade…" @bind="_note"></textarea>
+        </label>
+
+        @if (Account is not null)
+        {
+            <label class="cs-check">
+                <input type="checkbox" @bind="_archived" />
+                Arquivar (sai da lista e do património, mas o histórico fica)
+            </label>
+        }
+    </ChildContent>
+    <Footer>
+        @if (Account is not null)
+        {
+            <button type="button" class="btn btn-danger" @onclick="() => _confirmDelete = true"><Icon Name="IconName.Trash" Size="16" /> Eliminar</button>
+        }
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-ghost" @onclick="OnClose">Cancelar</button>
+        <button type="button" class="btn btn-primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_name))" @onclick="SaveAsync">@(Account is null ? "Criar conta" : "Guardar")</button>
+    </Footer>
+</Modal>
+
+@if (_confirmDelete && Account is not null)
+{
+    <ConfirmDialog Title="Eliminar conta" Danger="true" ConfirmLabel="Eliminar"
+                   Message="@DeleteMessage"
+                   OnConfirm="DeleteAsync" OnCancel="() => _confirmDelete = false" />
+}
+
+@code {
+    private static readonly string[] Emojis = ["🏦", "🐷", "💳", "🍽️", "📱", "📈", "💶", "💰", "🅿️", "🌍", "💵", "🪙", "🏧", "💼", "🎯", "🔒"];
+
+    private string _name = string.Empty;
+    private string _bank = string.Empty;
+    private BankAccountType _type = BankAccountType.Checking;
+    private IncomeCurrency _currency = IncomeCurrency.Eur;
+    private string _emoji = string.Empty;
+    private EntryColor _color = EntryColor.Indigo;
+    private string? _customColor;
+    private string? _iban;
+    private decimal? _creditLimit;
+    private string _note = string.Empty;
+    private bool _archived;
+    private bool _busy;
+    private bool _confirmDelete;
+    private IReadOnlyList<string> _banks = [];
+
+    [Parameter]
+    public BankAccountDto? Account { get; set; }
+
+    [Parameter]
+    public int LinkedEntries { get; set; }
+
+    [Parameter]
+    public EventCallback<BankAccountDto> OnSaved { get; set; }
+
+    [Parameter]
+    public EventCallback<BankAccountDto> OnDeleted { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    private string DeleteMessage =>
+        $"A conta «{Account?.Name}», os seus cartões e o histórico de saldos vão ser eliminados."
+        + (LinkedEntries > 0 ? $" {LinkedEntries} {(LinkedEntries == 1 ? "registo do Trabalho perde" : "registos do Trabalho perdem")} a ligação a esta conta." : string.Empty)
+        + " Se só queres escondê-la, arquiva-a.";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Account is not null)
+        {
+            _name = Account.Name;
+            _bank = Account.Bank;
+            _type = Account.Type;
+            _currency = Account.Currency;
+            _emoji = Account.Emoji;
+            _color = Account.Color;
+            _customColor = Account.CustomColor;
+            _iban = Account.Iban;
+            _creditLimit = Account.CreditLimit;
+            _note = Account.Note;
+            _archived = Account.IsArchived;
+        }
+        else
+        {
+            _emoji = BankAccountTypes.DefaultEmoji(_type);
+        }
+
+        try
+        {
+            _banks = await BankService.GetBankNamesAsync();
+        }
+        catch (Exception ex) when (ex is PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
+        {
+            _banks = [];
+        }
+    }
+
+    private void OnTypeChanged(ChangeEventArgs args)
+    {
+        if (!Enum.TryParse(args.Value?.ToString(), out BankAccountType type))
+        {
+            return;
+        }
+
+        if (_emoji == BankAccountTypes.DefaultEmoji(_type) || string.IsNullOrEmpty(_emoji))
+        {
+            _emoji = BankAccountTypes.DefaultEmoji(type);
+        }
+
+        _type = type;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_busy || string.IsNullOrWhiteSpace(_name))
+        {
+            return;
+        }
+
+        _busy = true;
+
+        try
+        {
+            BankAccountInput input = new(_name.Trim(), _bank.Trim(), _type, _currency, _emoji, _color, _customColor,
+                string.IsNullOrWhiteSpace(_iban) ? null : _iban.Trim(), BankAccountTypes.IsCredit(_type) ? _creditLimit : null, _note.Trim(), _archived);
+            BankAccountDto saved = Account is null
+                ? await BankService.CreateAccountAsync(input)
+                : await BankService.UpdateAccountAsync(Account.Id, input);
+
+            await OnSaved.InvokeAsync(saved);
+        }
+        catch (ArgumentException)
+        {
+            Toasts.Show("Verifica os campos da conta (o IBAN só pode ter letras e números).", ToastKind.Error);
+        }
+        catch (Exception ex) when (ex is NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
+        {
+            Toasts.Show("Não foi possível guardar a conta.", ToastKind.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        _confirmDelete = false;
+
+        if (Account is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await BankService.DeleteAccountAsync(Account.Id);
+            await OnDeleted.InvokeAsync(Account);
+        }
+        catch (Exception ex) when (ex is NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
+        {
+            Toasts.Show("Não foi possível eliminar a conta.", ToastKind.Error);
+        }
+    }
+}

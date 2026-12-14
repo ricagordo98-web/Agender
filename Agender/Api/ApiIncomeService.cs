@@ -36,4 +36,7 @@ public sealed class ApiIncomeService(IHttpClientFactory httpClientFactory, AuthS
 
     public async Task<IReadOnlyList<string>> GetPlatformsAsync(Guid sourceId, CancellationToken cancellationToken = default) =>
         await GetAsync<string[]>($"/api/income/sources/{sourceId}/platforms", cancellationToken);
+
+    public async Task<Guid?> GetLastAccountAsync(Guid sourceId, CancellationToken cancellationToken = default) =>
+        (await GetAsync<LastAccountDto>($"/api/income/sources/{sourceId}/last-account", cancellationToken)).AccountId;
 }

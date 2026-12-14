@@ -1,0 +1,649 @@
+@page "/bancos/conta/{Id:guid}"
+@attribute [Authorize]
+@using Agender.Shared.Reports
+@inject IBankService BankService
+@inject IIncomeService IncomeService
+@inject IToastService Toasts
+@inject NavigationManager Navigation
+@inject AgendaStore Store
+@inject IJSRuntime JS
+
+<PageTitle>@(_account?.Name ?? "Conta") · Bancos · Agender</PageTitle>
+
+<div class="page wk-page bk-page" style="--src:@(_account is null ? "var(--accent)" : BankLedger.AccountColor(_account))">
+    <PageHeader Title="Bancos" Subtitle="As tuas contas e cartões, com o último saldo de cada uma e o que entrou do Trabalho.">
+        <a class="btn btn-ghost" href="bancos"><Icon Name="IconName.ChevronLeft" Size="16" /> Todas as contas</a>
+    </PageHeader>
+
+    @if (_loading)
+    {
+        <div class="card wk-skeleton" aria-busy="true"></div>
+    }
+    else if (_account is null)
+    {
+        <EmptyState Symbol="IconName.Bank" Title="Conta não encontrada" Description="Esta conta já não existe." />
+    }
+    else
+    {
+        bool isCredit = BankAccountTypes.IsCredit(_account.Type);
+
+        <section class="wk-hero card">
+            <span class="wk-source-badge">@BankLedger.AccountEmoji(_account)</span>
+            <div class="wk-hero-main">
+                <h2>@_account.Name @if (_account.IsArchived) { <span class="wk-chip rejected-chip">Arquivada</span> }</h2>
+                <p>@BankAccountTypes.Name(_account.Type)@(string.IsNullOrEmpty(_account.Bank) ? string.Empty : $" · {_account.Bank}") · @IncomeCurrencies.Name(_account.Currency)</p>
+            </div>
+            <button type="button" class="icon-btn wk-hero-edit" aria-label="Editar conta" title="Editar conta" @onclick="() => _editorOpen = true"><Icon Name="IconName.Pencil" Size="18" /></button>
+        </section>
+
+        <section class="wk-kpis" aria-label="Saldo">
+            <div class="card wk-kpi feature">
+                <small>@(isCredit ? "Dívida registada" : "Último saldo registado")</small>
+                @if (_balance is null)
+                {
+                    <strong class="flat">Sem saldo registado</strong>
+                    <span>regista o saldo atual para começar</span>
+                }
+                else
+                {
+                    <strong class="@(isCredit && _balance.Amount > 0 ? "loss" : string.Empty)">@Money(_balance.Amount)</strong>
+                    <span>a @_balance.Date.ToString("d 'de' MMMM yyyy", WorkFormat.Culture) · há @WorkFormat.Count(Store.Today.DayNumber - _balance.Date.DayNumber, "dia", "dias")</span>
+                }
+            </div>
+            @if (!isCredit)
+            {
+                <div class="card wk-kpi @(_received.Unconverted.Count > 0 ? "pending" : string.Empty)">
+                    <small>@(_balance is null ? "Recebido do Trabalho" : "Recebido do Trabalho desde então")</small>
+                    <strong class="@(_received.Amount > 0 ? "win" : string.Empty)">@Money(_received.Amount, signed: true)</strong>
+                    <span>
+                        @WorkFormat.Count(_received.Count, "registo", "registos")
+                        @if (_received.Unconverted.Count > 0)
+                        {
+                            <text> · @_received.Unconverted.Count por converter para €</text>
+                        }
+                    </span>
+                </div>
+            }
+            @if (isCredit && _account.CreditLimit is { } limit)
+            {
+                <div class="card wk-kpi">
+                    <small>Disponível</small>
+                    <strong>@Money(limit - (_balance?.Amount ?? 0))</strong>
+                    <span>de @Money(limit) de limite</span>
+                </div>
+            }
+        </section>
+
+        <section class="card wk-panel" aria-label="Registar saldo">
+            @if (_recordOpen)
+            {
+                <form class="bk-form" @onsubmit="RecordAsync" @onsubmit:preventDefault>
+                    <label class="cs-field">Data
+                        <input class="field" type="date" @bind="_recordDate" />
+                    </label>
+                    <label class="cs-field">@(isCredit ? "Dívida" : "Saldo")
+                        <span class="wk-qa-amount">
+                            <input class="field" type="number" step="0.01" inputmode="decimal" placeholder="0,00" @ref="_recordInput" @bind="_recordAmount" @bind:event="oninput" />
+                            <span aria-hidden="true">@IncomeCurrencies.Symbol(_account.Currency)</span>
+                        </span>
+                    </label>
+                    <label class="cs-field bk-form-grow">Nota
+                        <input class="field" maxlength="@BalanceSnapshot.NoteMaxLength" placeholder="Opcional" @bind="_recordNote" />
+                    </label>
+                    <div class="bk-form-actions">
+                        <button type="submit" class="btn btn-primary" disabled="@(_busy || _recordAmount is null)">Guardar saldo</button>
+                        <button type="button" class="btn btn-ghost" @onclick="() => _recordOpen = false">Cancelar</button>
+                    </div>
+                </form>
+                @if (_balance is not null && _recordAmount is { } typed)
+                {
+                    decimal expected = _balance.Amount + (isCredit ? 0 : _received.Amount);
+                    decimal adjustment = typed - expected;
+
+                    @if (adjustment != 0 && _recordDate > _balance.Date)
+                    {
+                        <p class="cs-hint">Diferença para o esperado (@Money(expected)): <strong class="@WorkFormat.Tone(adjustment)">@Money(adjustment, signed: true)</strong></p>
+                    }
+                }
+            }
+            else
+            {
+                <div class="bk-record">
+                    <span class="cs-muted">@(_balance is null ? "Ainda não registaste nenhum saldo nesta conta." : "Atualiza o saldo sempre que olhares para a conta no banco.")</span>
+                    <button type="button" class="btn btn-primary" @onclick="OpenRecordAsync"><Icon Name="IconName.Plus" Size="16" /> Registar saldo</button>
+                </div>
+            }
+        </section>
+
+        <div class="wk-two">
+            <section class="card wk-panel" aria-label="Ficha">
+                <header class="cs-card-head"><h2>Ficha</h2></header>
+                <dl class="bk-details">
+                    <dt>IBAN</dt>
+                    <dd>
+                        @if (string.IsNullOrEmpty(_account.Iban))
+                        {
+                            <span class="cs-muted">—</span>
+                        }
+                        else
+                        {
+                            <code>@(_showIban ? FormatIban(_account.Iban) : BankLedger.MaskIban(_account.Iban))</code>
+                            <button type="button" class="btn btn-ghost btn-sm" @onclick="() => _showIban = !_showIban">@(_showIban ? "Esconder" : "Ver")</button>
+                            <button type="button" class="icon-btn small" aria-label="Copiar IBAN" title="Copiar IBAN" @onclick="CopyIbanAsync"><Icon Name="IconName.Copy" Size="14" /></button>
+                        }
+                    </dd>
+                    @if (isCredit)
+                    {
+                        <dt>Limite</dt>
+                        <dd>@(_account.CreditLimit is { } creditLimit ? Money(creditLimit) : "—")</dd>
+                    }
+                    <dt>Notas</dt>
+                    <dd class="bk-note">@(string.IsNullOrWhiteSpace(_account.Note) ? "—" : _account.Note)</dd>
+                </dl>
+            </section>
+
+            <section class="card wk-panel" aria-label="Cartões">
+                <header class="cs-card-head">
+                    <h2>Cartões</h2>
+                    @if (!_cardOpen)
+                    {
+                        <button type="button" class="btn btn-ghost btn-sm" @onclick="() => StartCard(null)"><Icon Name="IconName.Plus" Size="14" /> Adicionar</button>
+                    }
+                </header>
+                @if (_cardOpen)
+                {
+                    <form class="bk-form" @onsubmit="SaveCardAsync" @onsubmit:preventDefault>
+                        <label class="cs-field bk-form-grow">Nome
+                            <input class="field" maxlength="@BankCard.LabelMaxLength" placeholder="Ex.: Débito, Visa" @bind="_cardLabel" />
+                        </label>
+                        <label class="cs-field">Últimos 4 dígitos
+                            <input class="field bk-last4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="1234" autocomplete="off" @bind="_cardLast4" />
+                        </label>
+                        <label class="cs-field">Validade
+                            <input class="field" type="month" @bind="_cardExpiry" @bind:format="yyyy-MM" />
+                        </label>
+                        <label class="cs-field bk-form-grow">Nota
+                            <input class="field" maxlength="@BankCard.NoteMaxLength" placeholder="Opcional" @bind="_cardNote" />
+                        </label>
+                        <div class="bk-form-actions">
+                            <button type="submit" class="btn btn-primary btn-sm" disabled="@_busy">@(_editingCard is null ? "Adicionar" : "Guardar")</button>
+                            <button type="button" class="btn btn-ghost btn-sm" @onclick="() => _cardOpen = false">Cancelar</button>
+                        </div>
+                    </form>
+                    <p class="cs-hint">Só se guardam os últimos 4 dígitos. Nunca escrevas aqui o número completo, o CVV ou o PIN.</p>
+                }
+                @if (_account.Cards.Count == 0 && !_cardOpen)
+                {
+                    <p class="cs-hint">Sem cartões nesta conta.</p>
+                }
+                else
+                {
+                    <ul class="wk-entries">
+                        @foreach (BankCardDto card in _account.Cards)
+                        {
+                            <li class="wk-entry bk-card">
+                                <span class="wk-entry-platform">💳 @(string.IsNullOrEmpty(card.Label) ? "Cartão" : card.Label)</span>
+                                <span class="wk-entry-note"><code>•••• @card.Last4</code>@(string.IsNullOrEmpty(card.Note) ? string.Empty : $" · {card.Note}")</span>
+                                <span class="wk-entry-value">
+                                    @if (card.ExpiryMonth is { } month && card.ExpiryYear is { } year)
+                                    {
+                                        <span>@month.ToString("00")/@(year % 100)</span>
+                                        @if (BankLedger.IsExpired(card, Store.Today))
+                                        {
+                                            <span class="wk-chip rejected-chip">Expirado</span>
+                                        }
+                                        else if (BankLedger.IsExpiringSoon(card, Store.Today))
+                                        {
+                                            <span class="wk-chip pending-chip">A expirar</span>
+                                        }
+                                    }
+                                </span>
+                                <span class="wk-entry-actions">
+                                    <button type="button" class="icon-btn" aria-label="Editar cartão" @onclick="() => StartCard(card)"><Icon Name="IconName.Pencil" Size="16" /></button>
+                                    <button type="button" class="icon-btn" aria-label="Eliminar cartão" @onclick="() => DeleteCardAsync(card)"><Icon Name="IconName.Trash" Size="16" /></button>
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+        </div>
+
+        <section class="card wk-panel" aria-label="Histórico de saldos">
+            <header class="cs-card-head"><h2>Histórico de @(isCredit ? "dívida" : "saldos")</h2></header>
+            @if (_snapshots.Count == 0)
+            {
+                <p class="cs-hint">Ainda sem saldos registados.</p>
+            }
+            else
+            {
+                @if (_snapshots.Count > 1)
+                {
+                    <CasaLine Title="Histórico de saldos" Labels="@([.. _snapshots.Select(s => s.Date.ToString("d/M/yy", WorkFormat.Culture))])"
+                              Series="@([new CasaLine.LineSeries(isCredit ? "Dívida" : "Saldo", BankLedger.AccountColor(_account), [.. _snapshots.Select(s => (double)s.Amount)])])" />
+                }
+                <table class="wk-table">
+                    <thead><tr><th>Data</th><th class="num">Valor</th><th class="num">Diferença</th><th>Nota</th><th></th></tr></thead>
+                    <tbody>
+                        @for (int index = _snapshots.Count - 1; index >= 0; index--)
+                        {
+                            BalanceSnapshotDto snapshot = _snapshots[index];
+                            decimal? difference = index > 0 ? snapshot.Amount - _snapshots[index - 1].Amount : null;
+
+                            @if (_editingSnapshot?.Id == snapshot.Id)
+                            {
+                                <tr>
+                                    <td><input class="field" type="date" aria-label="Data" @bind="_editDate" /></td>
+                                    <td class="num"><input class="field bk-num" type="number" step="0.01" aria-label="Valor" @bind="_editAmount" /></td>
+                                    <td></td>
+                                    <td><input class="field" maxlength="@BalanceSnapshot.NoteMaxLength" aria-label="Nota" @bind="_editNote" /></td>
+                                    <td class="bk-row-actions">
+                                        <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || _editAmount is null)" @onclick="SaveSnapshotAsync">Guardar</button>
+                                        <button type="button" class="btn btn-ghost btn-sm" @onclick="() => _editingSnapshot = null">Cancelar</button>
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                <tr>
+                                    <td>@snapshot.Date.ToString("d MMM yyyy", WorkFormat.Culture)</td>
+                                    <td class="num">@Money(snapshot.Amount)</td>
+                                    <td class="num @(difference is { } d ? WorkFormat.Tone(isCredit ? -d : d) : "muted")">@(difference is { } diff ? Money(diff, signed: true) : "—")</td>
+                                    <td class="muted">@snapshot.Note</td>
+                                    <td class="bk-row-actions">
+                                        <button type="button" class="icon-btn" aria-label="Editar saldo" @onclick="() => StartEditSnapshot(snapshot)"><Icon Name="IconName.Pencil" Size="16" /></button>
+                                        <button type="button" class="icon-btn" aria-label="Eliminar saldo" @onclick="() => DeleteSnapshotAsync(snapshot)"><Icon Name="IconName.Trash" Size="16" /></button>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+
+        @if (!isCredit)
+        {
+            <section class="card wk-panel" aria-label="Recebido do Trabalho">
+                <header class="cs-card-head"><h2>Recebido do Trabalho</h2><span class="wk-head-note">ganhos ligados a esta conta</span></header>
+                @if (_linked.Count == 0)
+                {
+                    <p class="cs-hint">Nenhum ganho do Trabalho foi ligado a esta conta. Quando um registo fica «Ganho», escolhes para que conta foi.</p>
+                }
+                else
+                {
+                    <ul class="wk-activity">
+                        @foreach (IncomeEntryDto entry in _linked)
+                        {
+                            IncomeSourceDto? source = _sources.FirstOrDefault(s => s.Id == entry.SourceId);
+                            bool after = _balance is null || entry.Date > _balance.Date;
+                            decimal? value = BankLedger.ValueFor(_account, entry, source?.Currency ?? IncomeCurrency.Eur);
+
+                            <li class="bk-income @(after ? "after" : string.Empty)">
+                                <span class="bk-income-source">@(string.IsNullOrEmpty(source?.Emoji) ? "💼" : source.Emoji) @(source?.Name ?? "Fonte")</span>
+                                <span class="muted">@entry.Date.ToString("d MMM yyyy", WorkFormat.Culture)@(string.IsNullOrEmpty(entry.Platform) ? string.Empty : $" · {entry.Platform}")</span>
+                                @if (value is { } amount)
+                                {
+                                    <strong class="@WorkFormat.Tone(amount)">@Money(amount, signed: true)</strong>
+                                }
+                                else
+                                {
+                                    <strong class="bk-unconverted" title="Ainda não indicaste quanto recebeste em euros">@WorkFormat.Money(entry.Amount, true, source?.Currency ?? IncomeCurrency.Eur) · por converter</strong>
+                                }
+                            </li>
+                        }
+                    </ul>
+                    @if (_balance is not null)
+                    {
+                        <p class="cs-hint">Os ganhos depois do último saldo (@_balance.Date.ToString("d MMM", WorkFormat.Culture)) estão em destaque.</p>
+                    }
+                }
+            </section>
+        }
+    }
+</div>
+
+@if (_editorOpen && _account is not null)
+{
+    <BankAccountEditor Account="_account" LinkedEntries="_linked.Count" OnSaved="OnSavedAsync" OnDeleted="OnDeleted" OnClose="() => _editorOpen = false" />
+}
+
+@code {
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private BankAccountDto? _account;
+    private List<BalanceSnapshotDto> _snapshots = [];
+    private IReadOnlyList<IncomeEntryDto> _linked = [];
+    private IReadOnlyList<IncomeSourceDto> _sources = [];
+    private BalanceSnapshotDto? _balance;
+    private ReceivedSince _received = new(0, 0, []);
+    private bool _loading = true;
+    private bool _busy;
+    private bool _editorOpen;
+    private bool _showIban;
+    private Guid _loadedId;
+
+    private bool _recordOpen;
+    private DateOnly _recordDate;
+    private decimal? _recordAmount;
+    private string _recordNote = string.Empty;
+    private ElementReference _recordInput;
+
+    private BalanceSnapshotDto? _editingSnapshot;
+    private DateOnly _editDate;
+    private decimal? _editAmount;
+    private string _editNote = string.Empty;
+
+    private bool _cardOpen;
+    private BankCardDto? _editingCard;
+    private string _cardLabel = string.Empty;
+    private string _cardLast4 = string.Empty;
+    private DateTime? _cardExpiry;
+    private string _cardNote = string.Empty;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedId == Id && _account is not null)
+        {
+            return;
+        }
+
+        _loadedId = Id;
+        _loading = true;
+        _recordOpen = false;
+        _cardOpen = false;
+        _editingSnapshot = null;
+        _showIban = false;
+        await LoadAsync();
+        _loading = false;
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            IReadOnlyList<BankAccountDto> accounts = await BankService.GetAccountsAsync();
+            _account = accounts.FirstOrDefault(a => a.Id == Id);
+
+            if (_account is null)
+            {
+                return;
+            }
+
+            _snapshots = [.. await BankService.GetSnapshotsAsync(Id)];
+            _linked = await BankService.GetLinkedEntriesAsync(Id);
+            _sources = await IncomeService.GetSourcesAsync();
+            Recalculate();
+        }
+        catch (Exception ex) when (ex is NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
+        {
+            Toasts.Show("Não foi possível carregar a conta.", ToastKind.Error);
+        }
+    }
+
+    private void Recalculate()
+    {
+        _snapshots = [.. _snapshots.OrderBy(s => s.Date)];
+        _balance = _account is null ? null : BankLedger.CurrentBalance(_account.Id, _snapshots);
+        _received = _account is null ? new(0, 0, []) : BankLedger.Received(_account, _balance, _linked, _sources);
+    }
+
+    private async Task OpenRecordAsync()
+    {
+        _recordOpen = true;
+        _recordDate = Store.Today;
+        _recordNote = string.Empty;
+        _recordAmount = _balance is null ? null : _balance.Amount + (_account is not null && BankAccountTypes.IsCredit(_account.Type) ? 0 : _received.Amount);
+        StateHasChanged();
+        await Task.Yield();
+
+        try
+        {
+            await _recordInput.FocusAsync();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSException)
+        {
+        }
+    }
+
+    private async Task RecordAsync()
+    {
+        if (_account is null || _busy || _recordAmount is not { } amount)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        try
+        {
+            BalanceSnapshotDto saved = await BankService.RecordSnapshotAsync(_account.Id, new BalanceSnapshotInput(_recordDate, amount, _recordNote));
+            _snapshots.RemoveAll(s => s.Id == saved.Id || s.Date == saved.Date);
+            _snapshots.Add(saved);
+            Recalculate();
+            _recordOpen = false;
+            Toasts.Show($"Saldo de {Money(saved.Amount)} registado.", ToastKind.Success);
+        }
+        catch (ArgumentException)
+        {
+            Toasts.Show("Verifica o valor do saldo.", ToastKind.Error);
+        }
+        catch (Exception ex) when (ex is NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
+        {
+            Toasts.Show("Não foi possível guardar o saldo.", ToastKind.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void StartEditSnapshot(BalanceSnapshotDto snapshot)
+    {
+        _editingSnapshot = snapshot;
+        _editDate = snapshot.Date;
+        _editAmount = snapshot.Amount;
+        _editNote = snapshot.Note;
+    }
+
+    private async Task SaveSnapshotAsync()
+    {
+        if (_editingSnapshot is null || _busy || _editAmount is not { } amount)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        try
+        {
+            BalanceSnapshotDto saved = await BankService.UpdateSnapshotAsync(_editingSnapshot.Id, new BalanceSnapshotInput(_editDate, amount, _editNote));
+            _snapshots[_snapshots.FindIndex(s => s.Id == saved.Id)] = saved;
+            _editingSnapshot = null;
+            Recalculate();
+        }
+        catch (ArgumentException)
+        {
+            Toasts.Show("Já existe um saldo nesse dia, ou o valor não é válido.", ToastKind.Error);
+        }
+        catch (Exception ex) when (ex is NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
+        {
+            Toasts.Show("Não foi possível guardar o saldo.", ToastKind.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteSnapshotAsync(BalanceSnapshotDto snapshot)
+    {
+        try
+        {
+            await BankService.DeleteSnapshotAsync(snapshot.Id);
+            _snapshots.RemoveAll(s => s.Id == snapshot.Id);
+            Recalculate();
+            Toasts.Show($"Saldo de {snapshot.Date.ToString("d MMM", WorkFormat.Culture)} eliminado.", ToastKind.Info, new ToastAction("Anular", () => RestoreSnapshotAsync(snapshot)));
+        }
+        catch (Exception ex) when (ex is NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
+        {
+            Toasts.Show("Não foi possível eliminar o saldo.", ToastKind.Error);
+        }
+    }
+
+    private async Task RestoreSnapshotAsync(BalanceSnapshotDto snapshot)
+    {
+        try
+        {
+            BalanceSnapshotDto restored = await BankService.RecordSnapshotAsync(snapshot.AccountId, new BalanceSnapshotInput(snapshot.Date, snapshot.Amount, snapshot.Note));
+
+            if (_account?.Id == restored.AccountId)
+            {
+                _snapshots.RemoveAll(s => s.Date == restored.Date);
+                _snapshots.Add(restored);
+                Recalculate();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
+        {
+            Toasts.Show("Não foi possível repor o saldo.", ToastKind.Error);
+        }
+    }
+
+    private void StartCard(BankCardDto? card)
+    {
+        _editingCard = card;
+        _cardLabel = card?.Label ?? string.Empty;
+        _cardLast4 = card?.Last4 ?? string.Empty;
+        _cardNote = card?.Note ?? string.Empty;
+        _cardExpiry = card is { ExpiryMonth: { } month, ExpiryYear: { } year } ? new DateTime(year, month, 1) : null;
+        _cardOpen = true;
+    }
+
+    private async Task SaveCardAsync()
+    {
+        if (_account is null || _busy)
+        {
+            return;
+        }
+
+        string last4 = _cardLast4.Trim();
+
+        if (last4.Length != 4 || !last4.All(char.IsAsciiDigit))
+        {
+            Toasts.Show("Indica só os últimos 4 dígitos do cartão.", ToastKind.Error);
+            return;
+        }
+
+        _busy = true;
+
+        try
+        {
+            BankCardInput input = new(_cardLabel.Trim(), last4, _cardExpiry?.Month, _cardExpiry?.Year, _cardNote.Trim());
+            BankCardDto saved = _editingCard is null
+                ? await BankService.CreateCardAsync(_account.Id, input)
+                : await BankService.UpdateCardAsync(_editingCard.Id, input);
+
+            List<BankCardDto> cards = [.. _account.Cards.Where(c => c.Id != saved.Id)];
+            int index = _editingCard is null ? cards.Count : Math.Max(0, _account.Cards.ToList().FindIndex(c => c.Id == saved.Id));
+            cards.Insert(Math.Min(index, cards.Count), saved);
+            _account = _account with { Cards = cards };
+            _cardOpen = false;
+        }
+        catch (ArgumentException)
+        {
+            Toasts.Show("Verifica os dados do cartão.", ToastKind.Error);
+        }
+        catch (Exception ex) when (ex is NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
+        {
+            Toasts.Show("Não foi possível guardar o cartão.", ToastKind.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteCardAsync(BankCardDto card)
+    {
+        if (_account is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await BankService.DeleteCardAsync(card.Id);
+            _account = _account with { Cards = [.. _account.Cards.Where(c => c.Id != card.Id)] };
+            Toasts.Show($"Cartão •••• {card.Last4} eliminado.", ToastKind.Info, new ToastAction("Anular", () => RestoreCardAsync(card)));
+        }
+        catch (Exception ex) when (ex is NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
+        {
+            Toasts.Show("Não foi possível eliminar o cartão.", ToastKind.Error);
+        }
+    }
+
+    private async Task RestoreCardAsync(BankCardDto card)
+    {
+        try
+        {
+            BankCardDto restored = await BankService.CreateCardAsync(card.AccountId, new BankCardInput(card.Label, card.Last4, card.ExpiryMonth, card.ExpiryYear, card.Note));
+
+            if (_account?.Id == restored.AccountId)
+            {
+                _account = _account with { Cards = [.. _account.Cards, restored] };
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
+        {
+            Toasts.Show("Não foi possível repor o cartão.", ToastKind.Error);
+        }
+    }
+
+    private Task OnSavedAsync(BankAccountDto saved)
+    {
+        _editorOpen = false;
+        _account = saved;
+        Recalculate();
+
+        if (saved.IsArchived)
+        {
+            Toasts.Show($"«{saved.Name}» foi arquivada.", ToastKind.Info);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private void OnDeleted(BankAccountDto deleted)
+    {
+        _editorOpen = false;
+        Toasts.Show($"«{deleted.Name}» foi eliminada.", ToastKind.Info);
+        Navigation.NavigateTo("bancos");
+    }
+
+    private async Task CopyIbanAsync()
+    {
+        if (_account?.Iban is not { } iban)
+        {
+            return;
+        }
+
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", iban);
+            Toasts.Show("IBAN copiado.", ToastKind.Success);
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException)
+        {
+            Toasts.Show("Não foi possível copiar o IBAN.", ToastKind.Error);
+        }
+    }
+
+    private static string FormatIban(string iban) =>
+        string.Join(' ', Enumerable.Range(0, (iban.Length + 3) / 4).Select(i => iban.Substring(i * 4, Math.Min(4, iban.Length - i * 4))));
+
+    private string Money(decimal value, bool signed = false) => WorkFormat.Money(value, signed, _account?.Currency ?? IncomeCurrency.Eur);
+}

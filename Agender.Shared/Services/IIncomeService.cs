@@ -21,4 +21,6 @@ public interface IIncomeService
     Task DeleteEntryAsync(Guid id, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<string>> GetPlatformsAsync(Guid sourceId, CancellationToken cancellationToken = default);
+
+    Task<Guid?> GetLastAccountAsync(Guid sourceId, CancellationToken cancellationToken = default);
 }
