@@ -132,7 +132,7 @@
                         <button type="button" role="radio" aria-checked="@(_newStatus == IncomeEntryStatus.Earned ? "true" : "false")" class="@(_newStatus == IncomeEntryStatus.Earned ? "on" : string.Empty)" @onclick="() => _newStatus = IncomeEntryStatus.Earned">Ganho</button>
                         <button type="button" role="radio" aria-checked="@(_newStatus == IncomeEntryStatus.Pending ? "true" : "false")" class="pending @(_newStatus == IncomeEntryStatus.Pending ? "on" : string.Empty)" @onclick="() => _newStatus = IncomeEntryStatus.Pending" title="Ainda à espera de aprovação: não conta nos totais">Pendente</button>
                     </span>
-                    <button type="submit" class="btn btn-primary" disabled="@(_busy || _newAmount is null or 0 || (_newStatus == IncomeEntryStatus.Earned && Eligible.Count > 0 && _newAccountId is null))">@(_newStatus == IncomeEntryStatus.Pending ? "Adicionar pendente" : "Adicionar")</button>
+                    <button type="submit" class="btn btn-primary" disabled="@(_busy || _newAmount is null or 0)">@(_newStatus == IncomeEntryStatus.Pending ? "Adicionar pendente" : "Adicionar")</button>
                 </form>
                 @if (_newStatus == IncomeEntryStatus.Earned && Eligible.Count == 0)
                 {
@@ -211,7 +211,7 @@
                                                 }
                                             </select>
                                         }
-                                        <button type="submit" class="btn btn-primary btn-sm" disabled="@(_busy || _editAmount is null or 0 || EditNeedsAccount)">Guardar</button>
+                                        <button type="submit" class="btn btn-primary btn-sm" disabled="@(_busy || _editAmount is null or 0)">Guardar</button>
                                         <button type="button" class="btn btn-ghost btn-sm" @onclick="() => _editing = null">Cancelar</button>
                                     </form>
                                 </li>
@@ -271,7 +271,7 @@
                                                         <option value="@account.Id">@BankLedger.AccountEmoji(account) @account.Name</option>
                                                     }
                                                 </select>
-                                                <button type="submit" class="btn btn-primary btn-sm" disabled="@(_busy || _approveAccountId is null)">Confirmar</button>
+                                                <button type="submit" class="btn btn-primary btn-sm" disabled="@_busy">Confirmar</button>
                                             }
                                             else
                                             {
@@ -502,6 +502,8 @@
         _weekAccountId = _newAccountId;
     }
 
+    private const string MissingAccountMessage = "Escolhe a conta para onde foi o dinheiro.";
+
     private IReadOnlyList<BankAccountDto> Eligible => BankLedger.EligibleAccounts(_accounts, Currency);
 
     private IReadOnlyList<BankAccountDto> EditAccounts =>
@@ -591,9 +593,14 @@
 
     private async Task AddAsync()
     {
-        if (_source is null || _busy || _selected is not { } day || _newAmount is not { } amount || amount == 0
-            || (_newStatus == IncomeEntryStatus.Earned && Eligible.Count > 0 && _newAccountId is null))
+        if (_source is null || _busy || _selected is not { } day || _newAmount is not { } amount || amount == 0)
         {
+            return;
+        }
+
+        if (_newStatus == IncomeEntryStatus.Earned && Eligible.Count > 0 && _newAccountId is null)
+        {
+            Toasts.Show(MissingAccountMessage, ToastKind.Error);
             return;
         }
 
@@ -660,8 +667,14 @@
 
     private async Task SaveEditAsync()
     {
-        if (_editing is null || _busy || _editAmount is not { } amount || amount == 0 || EditNeedsAccount)
+        if (_editing is null || _busy || _editAmount is not { } amount || amount == 0)
         {
+            return;
+        }
+
+        if (EditNeedsAccount)
+        {
+            Toasts.Show(MissingAccountMessage, ToastKind.Error);
             return;
         }
 
@@ -733,8 +746,14 @@
 
     private async Task ConfirmApproveAsync()
     {
-        if (_approving is not { } entry || (Eligible.Count > 0 && _approveAccountId is null))
+        if (_approving is not { } entry)
         {
+            return;
+        }
+
+        if (Eligible.Count > 0 && _approveAccountId is null)
+        {
+            Toasts.Show(MissingAccountMessage, ToastKind.Error);
             return;
         }
 
