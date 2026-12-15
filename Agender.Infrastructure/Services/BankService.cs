@@ -195,7 +195,7 @@ public partial class BankService(IUserDbContextFactory contextFactory, TimeProvi
         }
 
         List<IncomeEntry> entries = await query.ToListAsync(cancellationToken);
-        return [.. entries.OrderByDescending(e => e.Date).ThenByDescending(e => e.CreatedAt).Select(e => e.ToDto())];
+        return [.. entries.OrderByDescending(e => e.ReceivedOn ?? e.Date).ThenByDescending(e => e.CreatedAt).Select(e => e.ToDto())];
     }
 
     private static async Task<BankAccount> FindAccountAsync(AgenderDbContext context, Guid id, CancellationToken cancellationToken) =>

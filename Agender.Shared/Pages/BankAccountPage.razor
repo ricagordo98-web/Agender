@@ -276,12 +276,13 @@
                         @foreach (IncomeEntryDto entry in _linked)
                         {
                             IncomeSourceDto? source = _sources.FirstOrDefault(s => s.Id == entry.SourceId);
-                            bool after = _balance is null || entry.Date > _balance.Date;
+                            DateOnly receivedOn = BankLedger.ReceivedDate(entry);
+                            bool after = _balance is null || receivedOn > _balance.Date;
                             decimal? value = BankLedger.ValueFor(_account, entry, source?.Currency ?? IncomeCurrency.Eur);
 
                             <li class="bk-income @(after ? "after" : string.Empty)">
                                 <span class="bk-income-source">@(string.IsNullOrEmpty(source?.Emoji) ? "💼" : source.Emoji) @(source?.Name ?? "Fonte")</span>
-                                <span class="muted">@entry.Date.ToString("d MMM yyyy", WorkFormat.Culture)@(string.IsNullOrEmpty(entry.Platform) ? string.Empty : $" · {entry.Platform}")</span>
+                                <span class="muted">@receivedOn.ToString("d MMM yyyy", WorkFormat.Culture)@(receivedOn != entry.Date ? $" · ganho a {entry.Date.ToString("d MMM", WorkFormat.Culture)}" : string.Empty)@(string.IsNullOrEmpty(entry.Platform) ? string.Empty : $" · {entry.Platform}")</span>
                                 @if (value is { } amount)
                                 {
                                     <strong class="@WorkFormat.Tone(amount)">@Money(amount, signed: true)</strong>

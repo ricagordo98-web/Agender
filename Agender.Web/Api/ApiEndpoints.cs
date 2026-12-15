@@ -320,6 +320,11 @@ public static class ApiEndpoints
         group.MapGet("/sources/{id:guid}/last-account", async (Guid id, IIncomeService service, CancellationToken ct) =>
             new LastAccountDto(await service.GetLastAccountAsync(id, ct)));
 
+        group.MapGet("/sources/{id:guid}/pending", async (Guid id, IIncomeService service, CancellationToken ct) => await service.GetPendingAsync(id, ct));
+
+        group.MapPost("/sources/{id:guid}/withdrawals", async (Guid id, WithdrawalInput input, IIncomeService service, CancellationToken ct) =>
+            await service.WithdrawAsync(id, input, ct)).AddEndpointFilter<ValidationFilter<WithdrawalInput>>();
+
         group.MapGet("/entries", async (DateOnly from, DateOnly to, Guid? sourceId, IIncomeService service, CancellationToken ct) =>
             await service.GetEntriesAsync(from, to, sourceId, ct));
 

@@ -109,6 +109,16 @@ public class IncomeSourceInputValidator : AbstractValidator<IncomeSourceInput>
         RuleFor(s => s.Color).IsInEnum();
         RuleFor(s => s.CustomColor).Must(ColorHex.IsValid).WithMessage("The color must be in the #RRGGBB format.");
         RuleFor(s => s.Currency).IsInEnum();
+        RuleFor(s => s.MinimumWithdrawal).GreaterThan(0).LessThanOrEqualTo(IncomeEntry.MaxAmount).When(s => s.MinimumWithdrawal is not null);
+    }
+}
+
+public class WithdrawalInputValidator : AbstractValidator<WithdrawalInput>
+{
+    public WithdrawalInputValidator()
+    {
+        RuleFor(w => w.Amount).GreaterThan(0).LessThanOrEqualTo(IncomeEntry.MaxAmount);
+        RuleFor(w => w.ConvertedAmount).GreaterThan(0).LessThanOrEqualTo(IncomeEntry.MaxAmount).When(w => w.ConvertedAmount is not null);
     }
 }
 

@@ -60,11 +60,26 @@
                 <strong class="wk-kpi-text">@(_topPlatform?.Platform ?? "—")</strong>
                 <span>@(_topPlatform is { } top ? Money(top.Totals.Net) : "ainda sem registos")</span>
             </div>
-            <div class="card wk-kpi @(_pending.Count > 0 ? "pending" : string.Empty)">
-                <small>Pendente de aprovação</small>
-                <strong>@Money(_pending.Amount, signed: false)</strong>
-                <span>@(_pending.Count == 0 ? "nada à espera" : $"{WorkFormat.Count(_pending.Count, "registo", "registos")} à espera")</span>
-            </div>
+            @if (IsPartial)
+            {
+                <div class="card wk-kpi wk-kpi-platform @(ReadyToWithdraw ? "ready" : _platformBalance.Count > 0 ? "pending" : string.Empty)">
+                    <small>Na plataforma</small>
+                    <strong>@Money(_platformBalance.Amount, signed: false)</strong>
+                    <span>@PlatformHint</span>
+                    @if (_platformBalance.Amount > 0 && !_withdrawOpen)
+                    {
+                        <button type="button" class="btn btn-primary btn-sm" @onclick="OpenWithdraw">Levantar</button>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="card wk-kpi @(_pending.Count > 0 ? "pending" : string.Empty)">
+                    <small>Pendente de aprovação</small>
+                    <strong>@Money(_pending.Amount, signed: false)</strong>
+                    <span>@(_pending.Count == 0 ? "nada à espera" : $"{WorkFormat.Count(_pending.Count, "registo", "registos")} à espera")</span>
+                </div>
+            }
             @if (IsForeign)
             {
                 <div class="card wk-kpi @(_unconverted.Count > 0 ? "pending" : string.Empty)" title="O que recebeste em euros depois da conversão. É este valor que entra nos totais do Trabalho e no PDF.">
@@ -74,6 +89,40 @@
                 </div>
             }
         </section>
+
+        @if (IsPartial && _withdrawOpen)
+        {
+            <form class="card wk-withdraw" @onsubmit="WithdrawAsync" @onsubmit:preventDefault>
+                <span class="wk-week-convert-text">
+                    <strong>Levantar de @_source.Name</strong>
+                    <small>Tens @Money(_platformBalance.Amount, signed: false) na plataforma. Os pendentes mais antigos passam a ganho; se sobrar parte de um registo, essa parte continua pendente.</small>
+                </span>
+                <label class="wk-qa-amount">
+                    <input class="field" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00" aria-label="Valor levantado" @bind="_withdrawAmount" @bind:event="oninput" />
+                    <span aria-hidden="true">@WorkFormat.Symbol(Currency)</span>
+                </label>
+                @if (IsForeign)
+                {
+                    <label class="wk-qa-amount wk-qa-converted" title="Quanto recebeste em euros depois da conversão (opcional; podes indicar mais tarde)">
+                        <input class="field" type="number" step="0.01" inputmode="decimal" placeholder="Recebido" aria-label="Recebido em euros" @bind="_withdrawConverted" @bind:event="oninput" />
+                        <span aria-hidden="true">€</span>
+                    </label>
+                }
+                <input class="field wk-withdraw-date" type="date" aria-label="Dia em que chegou à conta" title="Dia em que o dinheiro chegou à conta" @bind="_withdrawDate" />
+                @if (Eligible.Count > 0)
+                {
+                    <select class="field wk-qa-account" aria-label="Conta para onde foi" title="Conta para onde foi o dinheiro" @bind="_withdrawAccountId">
+                        <option value="">Conta…</option>
+                        @foreach (BankAccountDto account in Eligible)
+                        {
+                            <option value="@account.Id">@BankLedger.AccountEmoji(account) @account.Name</option>
+                        }
+                    </select>
+                }
+                <button type="submit" class="btn btn-primary btn-sm" disabled="@(_busy || _withdrawAmount is null or <= 0)">Levantar</button>
+                <button type="button" class="btn btn-ghost btn-sm" @onclick="() => _withdrawOpen = false">Cancelar</button>
+            </form>
+        }
 
         <WorkCalendar Currency="Currency" Month="_month0" Today="Store.Today" Selected="_selected" Items="_items" DayNote="PendingDayNote" WeekNote="PendingWeekNote" OnSelect="Select" />
 
@@ -211,6 +260,10 @@
                                                 }
                                             </select>
                                         }
+                                        @if (_editStatus == IncomeEntryStatus.Earned && _editing.Status == IncomeEntryStatus.Earned)
+                                        {
+                                            <input class="field" type="date" aria-label="Dia em que chegou à conta" title="Dia em que o dinheiro chegou à conta" @bind="_editReceivedOn" />
+                                        }
                                         <button type="submit" class="btn btn-primary btn-sm" disabled="@(_busy || _editAmount is null or 0)">Guardar</button>
                                         <button type="button" class="btn btn-ghost btn-sm" @onclick="() => _editing = null">Cancelar</button>
                                     </form>
@@ -252,7 +305,10 @@
                                     <span class="wk-entry-actions">
                                         @if (entry.Status == IncomeEntryStatus.Pending)
                                         {
-                                            <button type="button" class="btn btn-sm wk-approve" @onclick="() => StartApprove(entry)"><Icon Name="IconName.Check" Size="14" /> Aprovar</button>
+                                            @if (!IsPartial)
+                                            {
+                                                <button type="button" class="btn btn-sm wk-approve" @onclick="() => StartApprove(entry)"><Icon Name="IconName.Check" Size="14" /> Aprovar</button>
+                                            }
                                             <button type="button" class="btn btn-ghost btn-sm" @onclick="() => SetStatusAsync(entry, IncomeEntryStatus.Rejected)"><Icon Name="IconName.Close" Size="14" /> Rejeitar</button>
                                         }
                                         <button type="button" class="icon-btn" aria-label="Editar registo" @onclick="() => StartEdit(entry)"><Icon Name="IconName.Pencil" Size="16" /></button>
@@ -393,6 +449,13 @@
     private Guid? _approveAccountId;
     private IReadOnlyList<BankAccountDto> _accounts = [];
     private DateOnly _editDate;
+    private DateOnly? _editReceivedOn;
+    private PendingBalanceDto _platformBalance = new(0, 0);
+    private bool _withdrawOpen;
+    private decimal? _withdrawAmount;
+    private decimal? _withdrawConverted;
+    private DateOnly _withdrawDate;
+    private Guid? _withdrawAccountId;
     private decimal? _editAmount;
     private string _editPlatform = string.Empty;
     private string _editNote = string.Empty;
@@ -429,18 +492,22 @@
         await LoadEntriesAsync();
         await LoadPlatformsAsync();
         await LoadAccountsAsync();
+        await LoadPendingAsync();
         _newPlatform = _platforms.FirstOrDefault() ?? string.Empty;
+        _newStatus = IsPartial ? IncomeEntryStatus.Pending : IncomeEntryStatus.Earned;
+        _withdrawOpen = false;
         _loading = false;
     }
 
-    protected override Task OnSourcesChangedAsync(IncomeSourceDto changed)
+    protected override async Task OnSourcesChangedAsync(IncomeSourceDto changed)
     {
         if (changed.Id == Id)
         {
             _source = Sources.FirstOrDefault(s => s.Id == Id);
+            _newStatus = IsPartial ? IncomeEntryStatus.Pending : IncomeEntryStatus.Earned;
+            _withdrawOpen &= IsPartial;
+            await LoadPendingAsync();
         }
-
-        return Task.CompletedTask;
     }
 
     private async Task LoadEntriesAsync()
@@ -478,6 +545,128 @@
         {
             _platforms = [];
         }
+    }
+
+    private async Task LoadPendingAsync()
+    {
+        if (_source is null || !IsPartial)
+        {
+            _platformBalance = new(0, 0);
+            return;
+        }
+
+        try
+        {
+            _platformBalance = await IncomeService.GetPendingAsync(_source.Id);
+        }
+        catch (Exception ex) when (ex is NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
+        {
+            _platformBalance = new(0, 0);
+        }
+    }
+
+    private bool IsPartial => _source?.PartialWithdrawals == true;
+
+    private bool ReadyToWithdraw => _platformBalance.Amount > 0 && _platformBalance.Amount >= (_source?.MinimumWithdrawal ?? 0);
+
+    private string PlatformHint
+    {
+        get
+        {
+            if (_platformBalance.Amount <= 0)
+            {
+                return "nada por levantar";
+            }
+
+            if (_source?.MinimumWithdrawal is not { } minimum)
+            {
+                return $"{WorkFormat.Count(_platformBalance.Count, "registo", "registos")} por levantar";
+            }
+
+            return _platformBalance.Amount >= minimum
+                ? $"pronto a levantar (mínimo {Money(minimum, signed: false)})"
+                : $"faltam {Money(minimum - _platformBalance.Amount, signed: false)} para o mínimo de {Money(minimum, signed: false)}";
+        }
+    }
+
+    private void OpenWithdraw()
+    {
+        _withdrawOpen = true;
+        _withdrawAmount = _platformBalance.Amount;
+        _withdrawConverted = null;
+        _withdrawDate = Store.Today;
+        _withdrawAccountId = DefaultAccount();
+        _editing = null;
+        _approving = null;
+    }
+
+    private async Task WithdrawAsync()
+    {
+        if (_source is null || _busy || _withdrawAmount is not { } amount || amount <= 0)
+        {
+            return;
+        }
+
+        if (amount > _platformBalance.Amount)
+        {
+            Toasts.Show($"Só tens {Money(_platformBalance.Amount, signed: false)} na plataforma.", ToastKind.Error);
+            return;
+        }
+
+        if (Eligible.Count > 0 && _withdrawAccountId is null)
+        {
+            Toasts.Show(MissingAccountMessage, ToastKind.Error);
+            return;
+        }
+
+        _busy = true;
+
+        try
+        {
+            WithdrawalResultDto result = await IncomeService.WithdrawAsync(_source.Id, new WithdrawalInput(_withdrawDate, amount, _withdrawAccountId, IsForeign && _withdrawConverted is > 0 ? _withdrawConverted : null));
+            RememberAccount(_withdrawAccountId);
+            _withdrawOpen = false;
+            await LoadEntriesAsync();
+            await LoadPendingAsync();
+            Toasts.Show($"Levantaste {Money(amount, signed: false)}. Ficam {Money(_platformBalance.Amount, signed: false)} na plataforma.",
+                ToastKind.Success, new ToastAction("Anular", () => UndoWithdrawAsync(result)));
+        }
+        catch (ArgumentException)
+        {
+            Toasts.Show("Verifica o valor: não pode ser maior do que tens na plataforma.", ToastKind.Error);
+        }
+        catch (Exception ex) when (ex is NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
+        {
+            Toasts.Show("Não foi possível registar o levantamento.", ToastKind.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task UndoWithdrawAsync(WithdrawalResultDto result)
+    {
+        try
+        {
+            foreach (IncomeEntryDto created in result.Created)
+            {
+                await IncomeService.DeleteEntryAsync(created.Id);
+            }
+
+            foreach (IncomeEntryDto original in result.Before)
+            {
+                await IncomeService.UpdateEntryAsync(original.Id, new IncomeEntryInput(original.SourceId, original.Date, original.Amount, original.Platform, original.Note, original.Status, original.ConvertedAmount, original.AccountId, original.ReceivedOn));
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
+        {
+            Toasts.Show("Não foi possível anular o levantamento.", ToastKind.Error);
+        }
+
+        await LoadEntriesAsync();
+        await LoadPendingAsync();
+        await InvokeAsync(StateHasChanged);
     }
 
     private async Task LoadAccountsAsync()
@@ -612,12 +801,15 @@
             RememberAccount(created.AccountId);
             _entries.Add(created);
             Recalculate();
+            await LoadPendingAsync();
             _newAmount = null;
             _newConverted = null;
             _newNote = string.Empty;
             string where = string.IsNullOrEmpty(created.Platform) ? string.Empty : $" em {created.Platform}";
             Toasts.Show(created.Status == IncomeEntryStatus.Pending
-                ? $"{Money(created.Amount, signed: false)} pendente{where}. Aprova-o no detalhe do dia quando for aceite."
+                ? IsPartial
+                    ? $"{Money(created.Amount, signed: false)} na plataforma{where}. Ficam {Money(_platformBalance.Amount, signed: false)} por levantar."
+                    : $"{Money(created.Amount, signed: false)} pendente{where}. Aprova-o no detalhe do dia quando for aceite."
                 : $"{Money(created.Amount)} registado{where}.", ToastKind.Success);
             await LoadPlatformsAsync();
         }
@@ -647,6 +839,7 @@
         _editStatus = entry.Status;
         _editConverted = entry.ConvertedAmount;
         _editAccountId = entry.AccountId ?? (entry.Status == IncomeEntryStatus.Earned ? null : DefaultAccount());
+        _editReceivedOn = entry.ReceivedOn;
         _approving = null;
     }
 
@@ -682,11 +875,12 @@
 
         try
         {
-            IncomeEntryDto updated = await IncomeService.UpdateEntryAsync(_editing.Id, new IncomeEntryInput(_editing.SourceId, _editDate, amount, _editPlatform, _editNote, _editStatus, _editConverted is 0 ? null : _editConverted, _editStatus == IncomeEntryStatus.Earned ? _editAccountId : null));
+            IncomeEntryDto updated = await IncomeService.UpdateEntryAsync(_editing.Id, new IncomeEntryInput(_editing.SourceId, _editDate, amount, _editPlatform, _editNote, _editStatus, _editConverted is 0 ? null : _editConverted, _editStatus == IncomeEntryStatus.Earned ? _editAccountId : null, _editStatus == IncomeEntryStatus.Earned ? _editReceivedOn : null));
             RememberAccount(updated.AccountId);
             _entries[_entries.FindIndex(e => e.Id == updated.Id)] = updated;
             _editing = null;
             Recalculate();
+            await LoadPendingAsync();
             await LoadPlatformsAsync();
         }
         catch (ArgumentException)
@@ -710,6 +904,7 @@
             await IncomeService.DeleteEntryAsync(entry.Id);
             _entries.RemoveAll(e => e.Id == entry.Id);
             Recalculate();
+            await LoadPendingAsync();
             Toasts.Show($"Registo de {Money(entry.Amount)} eliminado.", ToastKind.Info, new ToastAction("Anular", () => RestoreAsync(entry)));
         }
         catch (Exception ex) when (ex is NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
@@ -722,12 +917,13 @@
     {
         try
         {
-            IncomeEntryDto restored = await IncomeService.CreateEntryAsync(new IncomeEntryInput(entry.SourceId, entry.Date, entry.Amount, entry.Platform, entry.Note, entry.Status, entry.ConvertedAmount, entry.AccountId));
+            IncomeEntryDto restored = await IncomeService.CreateEntryAsync(new IncomeEntryInput(entry.SourceId, entry.Date, entry.Amount, entry.Platform, entry.Note, entry.Status, entry.ConvertedAmount, entry.AccountId, entry.ReceivedOn));
 
             if (_source?.Id == restored.SourceId)
             {
                 _entries.Add(restored);
                 Recalculate();
+                await LoadPendingAsync();
                 await InvokeAsync(StateHasChanged);
             }
         }
@@ -776,6 +972,7 @@
             _entries[_entries.FindIndex(e => e.Id == updated.Id)] = updated;
             RememberAccount(updated.AccountId);
             Recalculate();
+            await LoadPendingAsync();
             string message = status == IncomeEntryStatus.Earned
                 ? $"Aprovado: {Money(updated.Amount)} contam como ganho a {updated.Date.ToString("d 'de' MMMM", WorkFormat.Culture)}."
                 : $"{Money(updated.Amount, signed: false)} marcado como rejeitado.";
@@ -814,7 +1011,7 @@
             foreach ((Guid id, decimal share) in IncomeLedger.Distribute(entries, total))
             {
                 IncomeEntryDto entry = entries.First(e => e.Id == id);
-                IncomeEntryDto updated = await IncomeService.UpdateEntryAsync(id, new IncomeEntryInput(entry.SourceId, entry.Date, entry.Amount, entry.Platform, entry.Note, entry.Status, share, entry.AccountId ?? _weekAccountId));
+                IncomeEntryDto updated = await IncomeService.UpdateEntryAsync(id, new IncomeEntryInput(entry.SourceId, entry.Date, entry.Amount, entry.Platform, entry.Note, entry.Status, share, entry.AccountId ?? _weekAccountId, entry.ReceivedOn));
                 _entries[_entries.FindIndex(e => e.Id == id)] = updated;
                 converted.Add(entry);
             }
@@ -840,7 +1037,7 @@
         {
             foreach (IncomeEntryDto original in originals)
             {
-                IncomeEntryDto reverted = await IncomeService.UpdateEntryAsync(original.Id, new IncomeEntryInput(original.SourceId, original.Date, original.Amount, original.Platform, original.Note, original.Status, original.ConvertedAmount, original.AccountId));
+                IncomeEntryDto reverted = await IncomeService.UpdateEntryAsync(original.Id, new IncomeEntryInput(original.SourceId, original.Date, original.Amount, original.Platform, original.Note, original.Status, original.ConvertedAmount, original.AccountId, original.ReceivedOn));
                 int index = _entries.FindIndex(e => e.Id == reverted.Id);
 
                 if (index >= 0)
@@ -862,13 +1059,14 @@
     {
         try
         {
-            IncomeEntryDto reverted = await IncomeService.UpdateEntryAsync(original.Id, new IncomeEntryInput(original.SourceId, original.Date, original.Amount, original.Platform, original.Note, original.Status, original.ConvertedAmount, original.AccountId));
+            IncomeEntryDto reverted = await IncomeService.UpdateEntryAsync(original.Id, new IncomeEntryInput(original.SourceId, original.Date, original.Amount, original.Platform, original.Note, original.Status, original.ConvertedAmount, original.AccountId, original.ReceivedOn));
             int index = _entries.FindIndex(e => e.Id == reverted.Id);
 
             if (index >= 0)
             {
                 _entries[index] = reverted;
                 Recalculate();
+                await LoadPendingAsync();
                 await InvokeAsync(StateHasChanged);
             }
         }

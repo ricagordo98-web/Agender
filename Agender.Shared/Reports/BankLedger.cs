@@ -22,7 +22,7 @@ public static class BankLedger
         int count = 0;
         List<IncomeEntryDto> unconverted = [];
 
-        foreach (IncomeEntryDto entry in entries.Where(e => e.AccountId == account.Id && e.Status == IncomeEntryStatus.Earned && (since is null || e.Date > since.Date)))
+        foreach (IncomeEntryDto entry in entries.Where(e => e.AccountId == account.Id && e.Status == IncomeEntryStatus.Earned && (since is null || ReceivedDate(e) > since.Date)))
         {
             if (ValueFor(account, entry, currencies.GetValueOrDefault(entry.SourceId, IncomeCurrency.Eur)) is { } value)
             {
@@ -37,6 +37,8 @@ public static class BankLedger
 
         return new ReceivedSince(amount, count, unconverted);
     }
+
+    public static DateOnly ReceivedDate(IncomeEntryDto entry) => entry.ReceivedOn ?? entry.Date;
 
     public static decimal? ValueFor(BankAccountDto account, IncomeEntryDto entry, IncomeCurrency sourceCurrency)
     {

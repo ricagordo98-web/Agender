@@ -23,4 +23,8 @@ public interface IIncomeService
     Task<IReadOnlyList<string>> GetPlatformsAsync(Guid sourceId, CancellationToken cancellationToken = default);
 
     Task<Guid?> GetLastAccountAsync(Guid sourceId, CancellationToken cancellationToken = default);
+
+    Task<PendingBalanceDto> GetPendingAsync(Guid sourceId, CancellationToken cancellationToken = default);
+
+    Task<WithdrawalResultDto> WithdrawAsync(Guid sourceId, WithdrawalInput input, CancellationToken cancellationToken = default);
 }

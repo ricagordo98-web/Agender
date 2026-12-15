@@ -68,6 +68,10 @@ public class IncomeSource
 
     public bool ExcludeFromReport { get; set; }
 
+    public bool PartialWithdrawals { get; set; }
+
+    public decimal? MinimumWithdrawal { get; set; }
+
     public int SortOrder { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
@@ -96,6 +100,8 @@ public class IncomeEntry
     public string Note { get; set; } = string.Empty;
 
     public Guid? AccountId { get; set; }
+
+    public DateOnly? ReceivedOn { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

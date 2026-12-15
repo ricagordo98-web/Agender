@@ -380,3 +380,14 @@
     .bk-income { grid-template-columns: 1fr auto; }
     .bk-income > .muted { grid-column: 1 / -1; grid-row: 2; }
 }
+
+.wk-kpi-platform .btn { justify-self: start; margin-top: 6px; }
+.wk-kpi.ready { border-color: color-mix(in srgb, var(--win) 45%, var(--border)); background: linear-gradient(160deg, color-mix(in srgb, var(--win) 12%, var(--surface)), var(--surface) 70%); }
+.wk-kpi.ready > span { color: var(--win); font-weight: 600; }
+.wk-withdraw { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 16px; padding: 12px 14px; border-color: color-mix(in srgb, var(--src) 35%, var(--border)); }
+.wk-withdraw-date { flex: 0 1 160px; }
+
+@media (max-width: 760px) {
+    .wk-withdraw .wk-qa-amount, .wk-withdraw-date, .wk-withdraw .wk-qa-account { flex: 1 1 100%; }
+    .wk-withdraw .btn { flex: 1; }
+}

@@ -81,7 +81,7 @@ public class IncomeService(IUserDbContextFactory contextFactory, TimeProvider ti
         await using AgenderDbContext context = await contextFactory.CreateAsync(cancellationToken);
         DateTime now = time.GetUtcNow().UtcDateTime;
         IncomeEntry entry = new() { CreatedAt = now };
-        await ApplyAsync(context, entry, input, now, cancellationToken);
+        await ApplyAsync(context, entry, input, now, null, cancellationToken);
 
         context.IncomeEntries.Add(entry);
         await context.SaveChangesAsync(cancellationToken);
@@ -95,7 +95,7 @@ public class IncomeService(IUserDbContextFactory contextFactory, TimeProvider ti
         IncomeEntry entry = await context.IncomeEntries.FirstOrDefaultAsync(e => e.Id == id, cancellationToken)
             ?? throw new NotFoundException($"Income entry {id} was not found.");
 
-        await ApplyAsync(context, entry, input, time.GetUtcNow().UtcDateTime, cancellationToken);
+        await ApplyAsync(context, entry, input, time.GetUtcNow().UtcDateTime, Today(), cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
 
         return entry.ToDto();
@@ -139,6 +139,128 @@ public class IncomeService(IUserDbContextFactory contextFactory, TimeProvider ti
             .FirstOrDefaultAsync(cancellationToken);
     }
 
+    public async Task<PendingBalanceDto> GetPendingAsync(Guid sourceId, CancellationToken cancellationToken = default)
+    {
+        await using AgenderDbContext context = await contextFactory.CreateAsync(cancellationToken);
+
+        List<decimal> amounts = await context.IncomeEntries.AsNoTracking()
+            .Where(e => e.SourceId == sourceId && e.Status == IncomeEntryStatus.Pending)
+            .Select(e => e.Amount)
+            .ToListAsync(cancellationToken);
+
+        return new PendingBalanceDto(amounts.Sum(), amounts.Count);
+    }
+
+    public async Task<WithdrawalResultDto> WithdrawAsync(Guid sourceId, WithdrawalInput input, CancellationToken cancellationToken = default)
+    {
+        if (input.Amount <= 0 || input.Amount > IncomeEntry.MaxAmount)
+        {
+            throw new ArgumentException("The withdrawal amount must be positive and within limits.");
+        }
+
+        if (input.ConvertedAmount is { } received && (received <= 0 || received > IncomeEntry.MaxAmount))
+        {
+            throw new ArgumentException("The converted amount must be positive and within limits.");
+        }
+
+        await using AgenderDbContext context = await contextFactory.CreateAsync(cancellationToken);
+        IncomeSource source = await context.IncomeSources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sourceId, cancellationToken)
+            ?? throw new NotFoundException($"Income source {sourceId} was not found.");
+
+        if (input.AccountId is { } accountId)
+        {
+            await EnsureCanReceiveAsync(context, accountId, source.Currency, cancellationToken);
+        }
+
+        List<IncomeEntry> pending = [.. (await context.IncomeEntries
+                .Where(e => e.SourceId == sourceId && e.Status == IncomeEntryStatus.Pending)
+                .ToListAsync(cancellationToken))
+            .Where(e => e.Amount > 0)
+            .OrderBy(e => e.Date)
+            .ThenBy(e => e.CreatedAt)];
+
+        decimal amount = Math.Round(input.Amount, 2);
+
+        if (amount > pending.Sum(e => e.Amount))
+        {
+            throw new ArgumentException("The withdrawal exceeds the pending balance.");
+        }
+
+        decimal? converted = source.Currency == IncomeCurrency.Eur || input.ConvertedAmount is not { } value ? null : Math.Round(value, 2);
+        decimal convertedLeft = converted ?? 0;
+        decimal remaining = amount;
+        DateTime now = time.GetUtcNow().UtcDateTime;
+        List<IncomeEntryDto> before = [];
+        List<IncomeEntry> created = [];
+
+        foreach (IncomeEntry entry in pending)
+        {
+            if (remaining <= 0)
+            {
+                break;
+            }
+
+            decimal piece = Math.Min(entry.Amount, remaining);
+            remaining -= piece;
+            decimal? share = null;
+
+            if (converted is { } total)
+            {
+                decimal portion = remaining == 0 ? convertedLeft : Math.Round(total * piece / amount, 2);
+                convertedLeft -= portion;
+                share = portion > 0 ? portion : null;
+            }
+
+            before.Add(entry.ToDto());
+
+            if (piece == entry.Amount)
+            {
+                entry.Status = IncomeEntryStatus.Earned;
+                entry.AccountId = input.AccountId;
+                entry.ReceivedOn = input.Date;
+                entry.ConvertedAmount = share;
+            }
+            else
+            {
+                entry.Amount -= piece;
+                created.Add(new IncomeEntry
+                {
+                    SourceId = entry.SourceId,
+                    Date = entry.Date,
+                    Amount = piece,
+                    Platform = entry.Platform,
+                    Note = entry.Note,
+                    Status = IncomeEntryStatus.Earned,
+                    AccountId = input.AccountId,
+                    ReceivedOn = input.Date,
+                    ConvertedAmount = share,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                });
+            }
+
+            entry.UpdatedAt = now;
+        }
+
+        context.IncomeEntries.AddRange(created);
+        await context.SaveChangesAsync(cancellationToken);
+
+        return new WithdrawalResultDto(before, [.. created.Select(e => e.ToDto())]);
+    }
+
+    private DateOnly Today() => DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+
+    private static async Task EnsureCanReceiveAsync(AgenderDbContext context, Guid accountId, IncomeCurrency currency, CancellationToken cancellationToken)
+    {
+        BankAccount account = await context.BankAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, cancellationToken)
+            ?? throw new ArgumentException("The bank account does not exist.");
+
+        if (account.IsArchived || BankAccountTypes.IsCredit(account.Type) || (account.Currency != currency && account.Currency != IncomeCurrency.Eur))
+        {
+            throw new ArgumentException("The bank account cannot receive this income.");
+        }
+    }
+
     private static async Task ApplyAsync(AgenderDbContext context, IncomeSource source, IncomeSourceInput input, CancellationToken cancellationToken)
     {
         string name = input.Name?.Trim() ?? string.Empty;
@@ -169,6 +291,11 @@ public class IncomeService(IUserDbContextFactory contextFactory, TimeProvider ti
             throw new ArgumentException("The color must be in the #RRGGBB format.");
         }
 
+        if (input.MinimumWithdrawal is { } minimum && (minimum <= 0 || minimum > IncomeEntry.MaxAmount))
+        {
+            throw new ArgumentException("The minimum withdrawal must be positive and within limits.");
+        }
+
         string lowered = name.ToLower();
 
         if (await context.IncomeSources.AnyAsync(s => s.Id != source.Id && s.Name.ToLower() == lowered, cancellationToken))
@@ -183,9 +310,11 @@ public class IncomeService(IUserDbContextFactory contextFactory, TimeProvider ti
         source.Currency = input.Currency;
         source.IsArchived = input.IsArchived;
         source.ExcludeFromReport = input.ExcludeFromReport;
+        source.PartialWithdrawals = input.PartialWithdrawals;
+        source.MinimumWithdrawal = input.PartialWithdrawals && input.MinimumWithdrawal is { } value ? Math.Round(value, 2) : null;
     }
 
-    private static async Task ApplyAsync(AgenderDbContext context, IncomeEntry entry, IncomeEntryInput input, DateTime now, CancellationToken cancellationToken)
+    private static async Task ApplyAsync(AgenderDbContext context, IncomeEntry entry, IncomeEntryInput input, DateTime now, DateOnly? approvedOn, CancellationToken cancellationToken)
     {
         string platform = input.Platform?.Trim() ?? string.Empty;
         string note = input.Note?.Trim() ?? string.Empty;
@@ -225,17 +354,16 @@ public class IncomeService(IUserDbContextFactory contextFactory, TimeProvider ti
 
         if (accountId is { } id && id != entry.AccountId)
         {
-            BankAccount account = await context.BankAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, cancellationToken)
-                ?? throw new ArgumentException("The bank account does not exist.");
-
-            if (account.IsArchived || BankAccountTypes.IsCredit(account.Type) || (account.Currency != currency && account.Currency != IncomeCurrency.Eur))
-            {
-                throw new ArgumentException("The bank account cannot receive this income.");
-            }
+            await EnsureCanReceiveAsync(context, id, currency, cancellationToken);
         }
+
+        DateOnly? receivedOn = input.Status != IncomeEntryStatus.Earned
+            ? null
+            : input.ReceivedOn ?? (entry.Status == IncomeEntryStatus.Earned ? entry.ReceivedOn : approvedOn);
 
         entry.SourceId = input.SourceId;
         entry.AccountId = accountId;
+        entry.ReceivedOn = receivedOn;
         entry.Date = input.Date;
         entry.Amount = Math.Round(input.Amount, 2);
         entry.ConvertedAmount = currency == IncomeCurrency.Eur || input.ConvertedAmount is not { } value ? null : Math.Round(value, 2);
