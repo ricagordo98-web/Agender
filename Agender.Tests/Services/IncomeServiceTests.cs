@@ -171,6 +171,17 @@ public sealed class IncomeServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task WithdrawAsync_BelowTheMinimum_Throws()
+    {
+        IncomeSourceDto source = await _sut.CreateSourceAsync(new IncomeSourceInput("AttaPoll", "📝", EntryColor.Teal, false, PartialWithdrawals: true, MinimumWithdrawal: 7));
+        await _sut.CreateEntryAsync(new IncomeEntryInput(source.Id, new DateOnly(2026, 11, 2), 4.05m, string.Empty, string.Empty, IncomeEntryStatus.Pending));
+
+        Func<Task> act = () => _sut.WithdrawAsync(source.Id, new WithdrawalInput(new DateOnly(2026, 11, 10), 4.05m));
+
+        await act.Should().ThrowAsync<ArgumentException>();
+    }
+
+    [Fact]
     public async Task WithdrawAsync_ForeignSource_SplitsTheConvertedAmount()
     {
         IncomeSourceDto source = await _sut.CreateSourceAsync(new IncomeSourceInput("DataAnnotation", "💻", EntryColor.Indigo, false, IncomeCurrency.Usd));

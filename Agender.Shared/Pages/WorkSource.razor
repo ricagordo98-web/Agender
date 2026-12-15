@@ -66,7 +66,7 @@
                     <small>Na plataforma</small>
                     <strong>@Money(_platformBalance.Amount, signed: false)</strong>
                     <span>@PlatformHint</span>
-                    @if (_platformBalance.Amount > 0 && !_withdrawOpen)
+                    @if (ReadyToWithdraw && !_withdrawOpen)
                     {
                         <button type="button" class="btn btn-primary btn-sm" @onclick="OpenWithdraw">Levantar</button>
                     }
@@ -613,6 +613,12 @@
             return;
         }
 
+        if (_source.MinimumWithdrawal is { } minimum && amount < minimum)
+        {
+            Toasts.Show($"O mínimo para levantar é {Money(minimum, signed: false)}.", ToastKind.Error);
+            return;
+        }
+
         if (Eligible.Count > 0 && _withdrawAccountId is null)
         {
             Toasts.Show(MissingAccountMessage, ToastKind.Error);
@@ -633,7 +639,7 @@
         }
         catch (ArgumentException)
         {
-            Toasts.Show("Verifica o valor: não pode ser maior do que tens na plataforma.", ToastKind.Error);
+            Toasts.Show("Verifica o valor: tem de estar entre o mínimo e o que tens na plataforma.", ToastKind.Error);
         }
         catch (Exception ex) when (ex is NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
         {

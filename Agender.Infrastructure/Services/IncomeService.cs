@@ -167,6 +167,11 @@ public class IncomeService(IUserDbContextFactory contextFactory, TimeProvider ti
         IncomeSource source = await context.IncomeSources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sourceId, cancellationToken)
             ?? throw new NotFoundException($"Income source {sourceId} was not found.");
 
+        if (source.MinimumWithdrawal is { } minimum && input.Amount < minimum)
+        {
+            throw new ArgumentException("The withdrawal is below the source's minimum.");
+        }
+
         if (input.AccountId is { } accountId)
         {
             await EnsureCanReceiveAsync(context, accountId, source.Currency, cancellationToken);
