@@ -115,7 +115,7 @@
                         <option value="">Conta…</option>
                         @foreach (BankAccountDto account in Eligible)
                         {
-                            <option value="@account.Id">@BankLedger.AccountEmoji(account) @account.Name</option>
+                            <option value="@account.Id">@BankLedger.AccountLabel(account)</option>
                         }
                     </select>
                 }
@@ -173,7 +173,7 @@
                             <option value="">Conta…</option>
                             @foreach (BankAccountDto account in Eligible)
                             {
-                                <option value="@account.Id">@BankLedger.AccountEmoji(account) @account.Name</option>
+                                <option value="@account.Id">@BankLedger.AccountLabel(account)</option>
                             }
                         </select>
                     }
@@ -216,7 +216,7 @@
                                 <option value="">Conta…</option>
                                 @foreach (BankAccountDto account in Eligible)
                                 {
-                                    <option value="@account.Id">@BankLedger.AccountEmoji(account) @account.Name</option>
+                                    <option value="@account.Id">@BankLedger.AccountLabel(account)</option>
                                 }
                             </select>
                         }
@@ -256,7 +256,7 @@
                                                 <option value="">Sem conta</option>
                                                 @foreach (BankAccountDto account in EditAccounts)
                                                 {
-                                                    <option value="@account.Id">@BankLedger.AccountEmoji(account) @account.Name</option>
+                                                    <option value="@account.Id">@BankLedger.AccountLabel(account)</option>
                                                 }
                                             </select>
                                         }
@@ -324,7 +324,7 @@
                                                     <option value="">Escolhe a conta…</option>
                                                     @foreach (BankAccountDto account in Eligible)
                                                     {
-                                                        <option value="@account.Id">@BankLedger.AccountEmoji(account) @account.Name</option>
+                                                        <option value="@account.Id">@BankLedger.AccountLabel(account)</option>
                                                     }
                                                 </select>
                                                 <button type="submit" class="btn btn-primary btn-sm" disabled="@_busy">Confirmar</button>

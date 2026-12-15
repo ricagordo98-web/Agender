@@ -75,7 +75,8 @@
 .wk-qa-amount { position: relative; flex: 0 0 130px; }
 .wk-qa-amount .field { width: 100%; padding-right: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .wk-qa-amount span { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-weight: 700; }
-.wk-qa-platform, .wk-qa-account { flex: 0 1 170px; min-width: 0; }
+.wk-qa-platform { flex: 0 1 170px; min-width: 0; }
+.wk-qa-account { flex: 0 1 240px; min-width: 0; }
 .wk-qa-note { flex: 1 1 160px; min-width: 0; }
 .wk-platform-chips { margin: 8px 0 16px; }
 

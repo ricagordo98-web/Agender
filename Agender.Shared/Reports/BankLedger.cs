@@ -117,6 +117,9 @@ public static class BankLedger
 
     public static string AccountColor(BankAccountDto account) => account.CustomColor ?? EntryColorStyle.Hex(account.Color);
 
+    public static string AccountLabel(BankAccountDto account) =>
+        string.IsNullOrWhiteSpace(account.Bank) ? $"{AccountEmoji(account)} {account.Name}" : $"{AccountEmoji(account)} {account.Bank} · {account.Name}";
+
     public static string AccountEmoji(BankAccountDto account) => string.IsNullOrEmpty(account.Emoji) ? BankAccountTypes.DefaultEmoji(account.Type) : account.Emoji;
 
     public static string MaskIban(string iban)
