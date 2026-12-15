@@ -44,8 +44,8 @@
                 <dl class="bk-hero-stats">
                     <div>
                         <dt>Recebido do Trabalho</dt>
-                        <dd class="@(ReceivedEur > 0 ? "win" : string.Empty)">@Money(ReceivedEur, signed: ReceivedEur != 0)</dd>
-                        <dd class="bk-stat-note">desde os últimos saldos</dd>
+                        <dd class="@(TotalReceivedEur > 0 ? "win" : string.Empty)">@Money(TotalReceivedEur, signed: TotalReceivedEur != 0)</dd>
+                        <dd class="bk-stat-note">@(ReceivedEur > 0 ? $"{Money(ReceivedEur, signed: true)} desde os últimos saldos" : "no total, em todas as contas")</dd>
                     </div>
                     <div>
                         <dt>Dívida de cartões</dt>
@@ -163,7 +163,11 @@
                                 }
                                 @if (received.Count > 0)
                                 {
-                                    <em>@WorkFormat.Money(received.Amount, true, account.Currency) do Trabalho</em>
+                                    <em>@WorkFormat.Money(received.Amount, true, account.Currency) desde o saldo</em>
+                                }
+                                @if (BankLedger.Received(account, null, _linked, _sources) is { Count: > 0 } total)
+                                {
+                                    <small class="bk-tile-total">@WorkFormat.Money(total.Amount, false, account.Currency) recebidos do Trabalho</small>
                                 }
                             </span>
                             <span class="bk-tile-foot">
@@ -301,6 +305,10 @@
     private decimal ReceivedEur => Active
         .Where(a => a.Currency == IncomeCurrency.Eur)
         .Sum(a => BankLedger.Received(a, BankLedger.CurrentBalance(a.Id, _snapshots), _linked, _sources).Amount);
+
+    private decimal TotalReceivedEur => Active
+        .Where(a => a.Currency == IncomeCurrency.Eur)
+        .Sum(a => BankLedger.Received(a, null, _linked, _sources).Amount);
 
     private decimal CreditDebtEur => Active
         .Where(a => a.Currency == IncomeCurrency.Eur && BankAccountTypes.IsCredit(a.Type))

@@ -63,6 +63,11 @@
                         }
                     </span>
                 </div>
+                <div class="card wk-kpi">
+                    <small>Total recebido do Trabalho</small>
+                    <strong class="@(_total.Amount > 0 ? "win" : string.Empty)">@Money(_total.Amount, signed: true)</strong>
+                    <span>@WorkFormat.Count(_total.Count, "registo", "registos") desde sempre</span>
+                </div>
             }
             @if (isCredit && _account.CreditLimit is { } limit)
             {
@@ -319,6 +324,7 @@
     private IReadOnlyList<IncomeSourceDto> _sources = [];
     private BalanceSnapshotDto? _balance;
     private ReceivedSince _received = new(0, 0, []);
+    private ReceivedSince _total = new(0, 0, []);
     private bool _loading = true;
     private bool _busy;
     private bool _editorOpen;
@@ -388,6 +394,7 @@
         _snapshots = [.. _snapshots.OrderBy(s => s.Date)];
         _balance = _account is null ? null : BankLedger.CurrentBalance(_account.Id, _snapshots);
         _received = _account is null ? new(0, 0, []) : BankLedger.Received(_account, _balance, _linked, _sources);
+        _total = _account is null ? new(0, 0, []) : BankLedger.Received(_account, null, _linked, _sources);
     }
 
     private async Task OpenRecordAsync()
