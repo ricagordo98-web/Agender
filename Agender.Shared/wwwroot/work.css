@@ -397,7 +397,7 @@
 .bk-group-head::after { content: ""; flex: 1; align-self: center; height: 1px; background: var(--border); }
 
 .bk-wallet { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
-.bk-tile { position: relative; display: grid; grid-template-rows: auto auto 1fr auto; gap: 10px; aspect-ratio: 1.586; min-height: 170px; padding: 18px 20px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--src) 55%, transparent); border-radius: 16px; color: var(--bk-ink); text-decoration: none; isolation: isolate; background:
+.bk-tile { position: relative; display: grid; grid-template-rows: auto auto 1fr auto; gap: 10px; min-height: 190px; padding: 18px 20px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--src) 55%, transparent); border-radius: 16px; color: var(--bk-ink); text-decoration: none; isolation: isolate; background:
     radial-gradient(130% 90% at 100% 0%, color-mix(in srgb, var(--src) 70%, #fff 0%) 0%, transparent 60%),
     linear-gradient(150deg, color-mix(in srgb, var(--src) 92%, #000) 0%, color-mix(in srgb, var(--src) 55%, #0b1020) 100%);
     box-shadow: 0 1px 0 rgb(255 255 255 / 0.18) inset, 0 14px 30px -16px color-mix(in srgb, var(--src) 80%, #000);
