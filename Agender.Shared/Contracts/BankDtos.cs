@@ -35,7 +35,7 @@ public record BankAccountInput(
     string Note,
     bool IsArchived);
 
-public record BalanceSnapshotDto(Guid Id, Guid AccountId, DateOnly Date, decimal Amount, string Note);
+public record BalanceSnapshotDto(Guid Id, Guid AccountId, DateOnly Date, decimal Amount, string Note, DateTime CreatedAt = default);
 
 public record BalanceSnapshotInput(DateOnly Date, decimal Amount, string Note);
 
@@ -54,5 +54,5 @@ public static class BankMappings
         new(card.Id, card.AccountId, card.Label, card.Last4, card.ExpiryMonth, card.ExpiryYear, card.Note);
 
     public static BalanceSnapshotDto ToDto(this BalanceSnapshot snapshot) =>
-        new(snapshot.Id, snapshot.AccountId, snapshot.Date, snapshot.Amount, snapshot.Note);
+        new(snapshot.Id, snapshot.AccountId, snapshot.Date, snapshot.Amount, snapshot.Note, snapshot.CreatedAt);
 }

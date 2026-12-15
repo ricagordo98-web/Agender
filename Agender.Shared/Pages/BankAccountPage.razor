@@ -38,16 +38,23 @@
 
         <section class="wk-kpis" aria-label="Saldo">
             <div class="card wk-kpi feature">
-                <small>@(isCredit ? "Dívida registada" : "Último saldo registado")</small>
-                @if (_balance is null)
+                <small>@(isCredit ? "Dívida registada" : "Saldo atual")</small>
+                @if (_current is not { } current)
                 {
                     <strong class="flat">Sem saldo registado</strong>
                     <span>regista o saldo atual para começar</span>
                 }
                 else
                 {
-                    <strong class="@(isCredit && _balance.Amount > 0 ? "loss" : string.Empty)">@Money(_balance.Amount)</strong>
-                    <span>a @_balance.Date.ToString("d 'de' MMMM yyyy", WorkFormat.Culture) · há @WorkFormat.Count(Store.Today.DayNumber - _balance.Date.DayNumber, "dia", "dias")</span>
+                    <strong class="@(isCredit && current > 0 ? "loss" : string.Empty)">@Money(current)</strong>
+                    @if (_balance is null)
+                    {
+                        <span>só com o recebido do Trabalho · regista o saldo real</span>
+                    }
+                    else
+                    {
+                        <span>@(isCredit || _received.Count == 0 ? string.Empty : $"{Money(_balance.Amount)} registados + recebido · ")a @_balance.Date.ToString("d 'de' MMMM yyyy", WorkFormat.Culture) · há @WorkFormat.Count(Store.Today.DayNumber - _balance.Date.DayNumber, "dia", "dias")</span>
+                    }
                 }
             </div>
             @if (!isCredit)
@@ -105,7 +112,7 @@
                     decimal expected = _balance.Amount + (isCredit ? 0 : _received.Amount);
                     decimal adjustment = typed - expected;
 
-                    @if (adjustment != 0 && _recordDate > _balance.Date)
+                    @if (adjustment != 0 && _recordDate >= _balance.Date)
                     {
                         <p class="cs-hint">Diferença para o esperado (@Money(expected)): <strong class="@WorkFormat.Tone(adjustment)">@Money(adjustment, signed: true)</strong></p>
                     }
@@ -282,7 +289,7 @@
                         {
                             IncomeSourceDto? source = _sources.FirstOrDefault(s => s.Id == entry.SourceId);
                             DateOnly receivedOn = BankLedger.ReceivedDate(entry);
-                            bool after = _balance is null || receivedOn > _balance.Date;
+                            bool after = _balance is null || BankLedger.ArrivedAfter(entry, _balance);
                             decimal? value = BankLedger.ValueFor(_account, entry, source?.Currency ?? IncomeCurrency.Eur);
 
                             <li class="bk-income @(after ? "after" : string.Empty)">
@@ -324,6 +331,7 @@
     private IReadOnlyList<IncomeSourceDto> _sources = [];
     private BalanceSnapshotDto? _balance;
     private ReceivedSince _received = new(0, 0, []);
+    private decimal? _current;
     private ReceivedSince _total = new(0, 0, []);
     private bool _loading = true;
     private bool _busy;
@@ -395,6 +403,7 @@
         _balance = _account is null ? null : BankLedger.CurrentBalance(_account.Id, _snapshots);
         _received = _account is null ? new(0, 0, []) : BankLedger.Received(_account, _balance, _linked, _sources);
         _total = _account is null ? new(0, 0, []) : BankLedger.Received(_account, null, _linked, _sources);
+        _current = _account is null ? null : BankLedger.Balance(_account, _snapshots, _linked, _sources);
     }
 
     private async Task OpenRecordAsync()

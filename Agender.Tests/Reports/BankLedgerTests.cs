@@ -39,6 +39,40 @@ public sealed class BankLedgerTests
     }
 
     [Fact]
+    public void Received_SameDayAsTheSnapshot_CountsOnlyWhatArrivedAfterIt()
+    {
+        BankAccountDto account = Account();
+        DateTime recordedAt = new(2026, 12, 15, 11, 8, 0, DateTimeKind.Utc);
+        BalanceSnapshotDto snapshot = Snapshot(account, new DateOnly(2026, 12, 15), 18) with { CreatedAt = recordedAt };
+        IncomeEntryDto before = Entry(Surveys, account, new DateOnly(2026, 12, 15), 10) with { UpdatedAt = recordedAt.AddMinutes(-7) };
+        IncomeEntryDto after = Entry(Surveys, account, new DateOnly(2026, 12, 15), 3) with { UpdatedAt = recordedAt.AddHours(3) };
+
+        ReceivedSince received = BankLedger.Received(account, snapshot, [before, after], [Surveys]);
+
+        received.Amount.Should().Be(3);
+    }
+
+    [Fact]
+    public void Balance_AddsWhatArrivedAfterTheSnapshot()
+    {
+        BankAccountDto account = Account();
+        BalanceSnapshotDto snapshot = Snapshot(account, new DateOnly(2026, 12, 10), 500);
+
+        decimal? balance = BankLedger.Balance(account, [snapshot], [Entry(Surveys, account, new DateOnly(2026, 12, 9), 5), Entry(Surveys, account, new DateOnly(2026, 12, 11), 3)], [Surveys]);
+
+        balance.Should().Be(503);
+    }
+
+    [Fact]
+    public void Balance_WithoutSnapshot_IsWhatWasReceived()
+    {
+        BankAccountDto account = Account();
+
+        BankLedger.Balance(account, [], [Entry(Surveys, account, new DateOnly(2026, 12, 9), 5)], [Surveys]).Should().Be(5);
+        BankLedger.Balance(account, [], [], [Surveys]).Should().BeNull();
+    }
+
+    [Fact]
     public void Received_WithoutSnapshot_CountsEverything()
     {
         BankAccountDto account = Account();
@@ -87,7 +121,7 @@ public sealed class BankLedgerTests
             Snapshot(usd, new DateOnly(2026, 12, 1), 40)
         ];
 
-        IReadOnlyList<(IncomeCurrency Currency, decimal Amount)> netWorth = BankLedger.NetWorth([checking, credit, archived, usd], snapshots);
+        IReadOnlyList<(IncomeCurrency Currency, decimal Amount)> netWorth = BankLedger.NetWorth([checking, credit, archived, usd], snapshots, [], []);
 
         netWorth.Should().Equal((IncomeCurrency.Eur, 750m), (IncomeCurrency.Usd, 40m));
     }
@@ -98,7 +132,7 @@ public sealed class BankLedgerTests
         BankAccountDto checking = Account();
         BalanceSnapshotDto[] snapshots = [Snapshot(checking, new DateOnly(2026, 10, 15), 100), Snapshot(checking, new DateOnly(2026, 12, 5), 300)];
 
-        IReadOnlyList<NetWorthPoint> history = BankLedger.NetWorthHistory([checking], snapshots, new DateOnly(2026, 12, 14), 4);
+        IReadOnlyList<NetWorthPoint> history = BankLedger.NetWorthHistory([checking], snapshots, [], [], new DateOnly(2026, 12, 14), 4);
 
         history.Select(p => p.Month).Should().Equal(new DateOnly(2026, 9, 1), new DateOnly(2026, 10, 1), new DateOnly(2026, 11, 1), new DateOnly(2026, 12, 1));
         history.Select(p => p.Amount).Should().Equal(0m, 100m, 100m, 300m);

@@ -135,6 +135,7 @@
                     {
                         BalanceSnapshotDto? balance = BankLedger.CurrentBalance(account.Id, _snapshots);
                         ReceivedSince received = BankLedger.Received(account, balance, _linked, _sources);
+                        decimal? current = BankLedger.Balance(account, _snapshots, _linked, _sources);
                         bool expiring = account.Cards.Any(c => BankLedger.IsExpiringSoon(c, Store.Today));
                         bool stale = balance is not null && Store.Today.DayNumber - balance.Date.DayNumber > StaleDays;
                         string? number = !string.IsNullOrWhiteSpace(account.Iban) ? BankLedger.MaskIban(account.Iban)
@@ -153,13 +154,13 @@
                             </span>
                             <span class="bk-tile-chip" aria-hidden="true"></span>
                             <span class="bk-tile-balance">
-                                @if (balance is null)
+                                @if (current is not { } amount)
                                 {
                                     <strong class="muted">Sem saldo</strong>
                                 }
                                 else
                                 {
-                                    <strong>@WorkFormat.Money(BankAccountTypes.IsCredit(account.Type) ? -balance.Amount : balance.Amount, false, account.Currency)</strong>
+                                    <strong>@WorkFormat.Money(BankLedger.Signed(account, amount), false, account.Currency)</strong>
                                 }
                                 @if (received.Count > 0)
                                 {
@@ -270,7 +271,7 @@
         {
             List<(BankAccountDto Account, decimal Amount)> positive = [.. Active
                 .Where(a => a.Currency == IncomeCurrency.Eur && !BankAccountTypes.IsCredit(a.Type))
-                .Select(a => (Account: a, Amount: BankLedger.CurrentBalance(a.Id, _snapshots)?.Amount ?? 0))
+                .Select(a => (Account: a, Amount: BankLedger.Balance(a, _snapshots, _linked, _sources) ?? 0))
                 .Where(x => x.Amount > 0)
                 .OrderByDescending(x => x.Amount)];
             decimal total = positive.Sum(x => x.Amount);
@@ -335,8 +336,8 @@
             _snapshots = await BankService.GetSnapshotsAsync();
             _linked = await BankService.GetLinkedEntriesAsync();
             _sources = await IncomeService.GetSourcesAsync();
-            _netWorth = BankLedger.NetWorth(_accounts, _snapshots);
-            _chartPoints = [.. BankLedger.NetWorthHistory(_accounts, _snapshots, Store.Today, HistoryMonths).SkipWhile(p => p.Amount == 0)];
+            _netWorth = BankLedger.NetWorth(_accounts, _snapshots, _linked, _sources);
+            _chartPoints = [.. BankLedger.NetWorthHistory(_accounts, _snapshots, _linked, _sources, Store.Today, HistoryMonths).SkipWhile(p => p.Amount == 0)];
         }
         catch (Exception ex) when (ex is NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
         {

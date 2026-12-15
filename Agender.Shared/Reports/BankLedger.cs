@@ -13,7 +13,7 @@ public static class BankLedger
     public const int ExpiryWarningMonths = 2;
 
     public static BalanceSnapshotDto? CurrentBalance(Guid accountId, IEnumerable<BalanceSnapshotDto> snapshots) =>
-        snapshots.Where(s => s.AccountId == accountId).OrderByDescending(s => s.Date).FirstOrDefault();
+        snapshots.Where(s => s.AccountId == accountId).OrderByDescending(s => s.Date).ThenByDescending(s => s.CreatedAt).FirstOrDefault();
 
     public static ReceivedSince Received(BankAccountDto account, BalanceSnapshotDto? since, IEnumerable<IncomeEntryDto> entries, IEnumerable<IncomeSourceDto> sources)
     {
@@ -22,7 +22,7 @@ public static class BankLedger
         int count = 0;
         List<IncomeEntryDto> unconverted = [];
 
-        foreach (IncomeEntryDto entry in entries.Where(e => e.AccountId == account.Id && e.Status == IncomeEntryStatus.Earned && (since is null || ReceivedDate(e) > since.Date)))
+        foreach (IncomeEntryDto entry in entries.Where(e => e.AccountId == account.Id && e.Status == IncomeEntryStatus.Earned && (since is null || ArrivedAfter(e, since))))
         {
             if (ValueFor(account, entry, currencies.GetValueOrDefault(entry.SourceId, IncomeCurrency.Eur)) is { } value)
             {
@@ -40,6 +40,22 @@ public static class BankLedger
 
     public static DateOnly ReceivedDate(IncomeEntryDto entry) => entry.ReceivedOn ?? entry.Date;
 
+    public static bool ArrivedAfter(IncomeEntryDto entry, BalanceSnapshotDto snapshot) =>
+        ReceivedDate(entry) > snapshot.Date || (ReceivedDate(entry) == snapshot.Date && entry.UpdatedAt > snapshot.CreatedAt);
+
+    public static decimal? Balance(BankAccountDto account, IEnumerable<BalanceSnapshotDto> snapshots, IEnumerable<IncomeEntryDto> entries, IEnumerable<IncomeSourceDto> sources)
+    {
+        BalanceSnapshotDto? snapshot = CurrentBalance(account.Id, snapshots);
+
+        if (BankAccountTypes.IsCredit(account.Type))
+        {
+            return snapshot?.Amount;
+        }
+
+        ReceivedSince received = Received(account, snapshot, entries, sources);
+        return snapshot is null && received.Count == 0 ? null : (snapshot?.Amount ?? 0) + received.Amount;
+    }
+
     public static decimal? ValueFor(BankAccountDto account, IncomeEntryDto entry, IncomeCurrency sourceCurrency)
     {
         if (sourceCurrency == account.Currency)
@@ -52,24 +68,28 @@ public static class BankLedger
 
     public static decimal Signed(BankAccountDto account, decimal amount) => BankAccountTypes.IsCredit(account.Type) ? -amount : amount;
 
-    public static IReadOnlyList<(IncomeCurrency Currency, decimal Amount)> NetWorth(IEnumerable<BankAccountDto> accounts, IEnumerable<BalanceSnapshotDto> snapshots)
+    public static IReadOnlyList<(IncomeCurrency Currency, decimal Amount)> NetWorth(IEnumerable<BankAccountDto> accounts, IEnumerable<BalanceSnapshotDto> snapshots, IEnumerable<IncomeEntryDto> entries, IEnumerable<IncomeSourceDto> sources)
     {
-        List<BalanceSnapshotDto> all = [.. snapshots];
+        List<BalanceSnapshotDto> allSnapshots = [.. snapshots];
+        List<IncomeEntryDto> allEntries = [.. entries];
+        List<IncomeSourceDto> allSources = [.. sources];
 
         return [.. accounts
             .Where(a => !a.IsArchived)
-            .Select(a => (Account: a, Balance: CurrentBalance(a.Id, all)))
+            .Select(a => (Account: a, Balance: Balance(a, allSnapshots, allEntries, allSources)))
             .Where(x => x.Balance is not null)
             .GroupBy(x => x.Account.Currency)
             .OrderBy(g => g.Key == IncomeCurrency.Eur ? 0 : 1)
             .ThenBy(g => g.Key)
-            .Select(g => (g.Key, g.Sum(x => Signed(x.Account, x.Balance!.Amount))))];
+            .Select(g => (g.Key, g.Sum(x => Signed(x.Account, x.Balance!.Value))))];
     }
 
-    public static IReadOnlyList<NetWorthPoint> NetWorthHistory(IEnumerable<BankAccountDto> accounts, IEnumerable<BalanceSnapshotDto> snapshots, DateOnly today, int months)
+    public static IReadOnlyList<NetWorthPoint> NetWorthHistory(IEnumerable<BankAccountDto> accounts, IEnumerable<BalanceSnapshotDto> snapshots, IEnumerable<IncomeEntryDto> entries, IEnumerable<IncomeSourceDto> sources, DateOnly today, int months)
     {
         List<BankAccountDto> active = [.. accounts.Where(a => !a.IsArchived && a.Currency == IncomeCurrency.Eur)];
         ILookup<Guid, BalanceSnapshotDto> byAccount = snapshots.ToLookup(s => s.AccountId);
+        List<IncomeEntryDto> allEntries = [.. entries];
+        List<IncomeSourceDto> allSources = [.. sources];
         DateOnly current = IncomeLedger.MonthStart(today);
         List<NetWorthPoint> points = [];
 
@@ -78,12 +98,15 @@ public static class BankLedger
             DateOnly month = current.AddMonths(-back);
             DateOnly end = back == 0 ? today : IncomeLedger.MonthEnd(month);
             decimal total = 0;
+            List<IncomeEntryDto> arrived = [.. allEntries.Where(e => ReceivedDate(e) <= end)];
 
             foreach (BankAccountDto account in active)
             {
-                if (byAccount[account.Id].Where(s => s.Date <= end).OrderByDescending(s => s.Date).FirstOrDefault() is { } snapshot)
+                List<BalanceSnapshotDto> known = [.. byAccount[account.Id].Where(s => s.Date <= end)];
+
+                if (Balance(account, known, arrived, allSources) is { } balance)
                 {
-                    total += Signed(account, snapshot.Amount);
+                    total += Signed(account, balance);
                 }
             }
 

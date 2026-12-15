@@ -80,7 +80,7 @@ public sealed class IncomeServiceTests : IDisposable
 
         IncomeEntryDto updated = await _sut.UpdateEntryAsync(entry.Id, new IncomeEntryInput(source.Id, new DateOnly(2026, 11, 4), 5, "YouGov", "x"));
 
-        updated.Should().Be(new IncomeEntryDto(entry.Id, source.Id, new DateOnly(2026, 11, 4), 5, "YouGov", "x"));
+        updated.Should().Be(new IncomeEntryDto(entry.Id, source.Id, new DateOnly(2026, 11, 4), 5, "YouGov", "x") with { UpdatedAt = updated.UpdatedAt });
     }
 
     [Fact]
