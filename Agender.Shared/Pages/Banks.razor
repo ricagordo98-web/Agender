@@ -26,102 +26,177 @@
     }
     else
     {
-        <section class="wk-kpis" aria-label="Resumo">
-            <div class="card wk-kpi feature">
-                <small>Património</small>
-                <strong>@Money(NetWorthEur)</strong>
-                <span>soma dos últimos saldos (dívidas a subtrair)</span>
+        <section class="bk-hero" aria-label="Património">
+            <div class="bk-hero-main">
+                <span class="bk-eyebrow">Património líquido</span>
+                <strong class="bk-hero-value">@Money(NetWorthEur)</strong>
+                <div class="bk-hero-sub">
+                    @if (MonthChange is { } change)
+                    {
+                        <span class="bk-delta @WorkFormat.Tone(change)">@Money(change, signed: true) <small>vs. mês anterior</small></span>
+                    }
+                    @foreach ((IncomeCurrency currency, decimal amount) in OtherCurrencies)
+                    {
+                        <span class="bk-currency">@WorkFormat.Money(amount, false, currency)</span>
+                    }
+                </div>
+
+                <dl class="bk-hero-stats">
+                    <div>
+                        <dt>Recebido do Trabalho</dt>
+                        <dd class="@(ReceivedEur > 0 ? "win" : string.Empty)">@Money(ReceivedEur, signed: ReceivedEur != 0)</dd>
+                        <dd class="bk-stat-note">desde os últimos saldos</dd>
+                    </div>
+                    <div>
+                        <dt>Dívida de cartões</dt>
+                        <dd class="@(CreditDebtEur > 0 ? "loss" : string.Empty)">@Money(CreditDebtEur)</dd>
+                        <dd class="bk-stat-note">@WorkFormat.Count(Active.Count(a => BankAccountTypes.IsCredit(a.Type)), "cartão de crédito", "cartões de crédito")</dd>
+                    </div>
+                    <div class="@(OldestUpdate is { } oldestStale && oldestStale.Days > StaleDays ? "stale" : string.Empty)">
+                        <dt>Saldo mais antigo</dt>
+                        @if (OldestUpdate is { } oldest)
+                        {
+                            <dd>@(oldest.Days == 0 ? "Hoje" : WorkFormat.Count(oldest.Days, "dia", "dias"))</dd>
+                            <dd class="bk-stat-note">@oldest.Account.Name</dd>
+                        }
+                        else
+                        {
+                            <dd>—</dd>
+                            <dd class="bk-stat-note">sem saldos</dd>
+                        }
+                    </div>
+                </dl>
             </div>
-            <div class="card wk-kpi">
-                <small>Recebido do Trabalho</small>
-                <strong class="@(ReceivedEur > 0 ? "win" : string.Empty)">@Money(ReceivedEur, signed: true)</strong>
-                <span>desde os últimos saldos registados</span>
-            </div>
-            <div class="card wk-kpi">
-                <small>Dívida de cartões</small>
-                <strong class="@(CreditDebtEur > 0 ? "loss" : string.Empty)">@Money(CreditDebtEur)</strong>
-                <span>@WorkFormat.Count(Active.Count(a => BankAccountTypes.IsCredit(a.Type)), "cartão de crédito", "cartões de crédito")</span>
-            </div>
-            <div class="card wk-kpi @(OldestUpdate is { } stale && stale.Days > StaleDays ? "pending" : string.Empty)">
-                <small>Saldo mais antigo</small>
-                @if (OldestUpdate is { } oldest)
+
+            <div class="bk-hero-chart">
+                <div class="bk-chart-head">
+                    <span class="bk-eyebrow">Evolução</span>
+                    <span class="bk-chart-range">@ChartRange</span>
+                </div>
+                @if (_chartPoints.Count >= 2)
                 {
-                    <strong>@WorkFormat.Count(oldest.Days, "dia", "dias")</strong>
-                    <span>@oldest.Account.Name</span>
+                    <svg class="bk-spark" viewBox="0 0 @ChartWidth @ChartHeight" preserveAspectRatio="none" role="img" aria-label="Evolução do património">
+                        <defs>
+                            <linearGradient id="bk-spark-fill" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" style="stop-color:var(--accent);stop-opacity:0.38" />
+                                <stop offset="100%" style="stop-color:var(--accent);stop-opacity:0" />
+                            </linearGradient>
+                        </defs>
+                        <path class="bk-spark-area" d="@AreaPath" fill="url(#bk-spark-fill)" />
+                        <path class="bk-spark-line" d="@LinePath" vector-effect="non-scaling-stroke" />
+                    </svg>
+                    <div class="bk-spark-dots" aria-hidden="true">
+                        @for (int index = 0; index < _chartPoints.Count; index++)
+                        {
+                            NetWorthPoint point = _chartPoints[index];
+                            <span class="bk-spark-dot @(index == _chartPoints.Count - 1 ? "last" : string.Empty)" style="left:@Css(X(index) / ChartWidth * 100)%;top:@Css(Y(point.Amount) / ChartHeight * 100)%"
+                                  title="@($"{point.Month.ToString("MMMM yyyy", WorkFormat.Culture)}: {Money(point.Amount)}")"></span>
+                        }
+                    </div>
+                    <div class="bk-spark-axis">
+                        <span>@_chartPoints[0].Month.ToString("MMM yy", WorkFormat.Culture)</span>
+                        <span>@_chartPoints[^1].Month.ToString("MMM yy", WorkFormat.Culture)</span>
+                    </div>
                 }
                 else
                 {
-                    <strong>—</strong>
-                    <span>ainda sem saldos registados</span>
+                    <p class="bk-spark-empty">A evolução aparece quando tiveres saldos registados em meses diferentes.</p>
+                }
+
+                @if (Allocation.Count > 0)
+                {
+                    <div class="bk-alloc" aria-label="Distribuição por conta">
+                        <div class="bk-alloc-bar">
+                            @foreach ((BankAccountDto account, decimal amount, double share) in Allocation)
+                            {
+                                <i style="flex-grow:@Css(share);--src:@BankLedger.AccountColor(account)" title="@($"{account.Name}: {Money(amount)}")"></i>
+                            }
+                        </div>
+                        <ul class="bk-alloc-legend">
+                            @foreach ((BankAccountDto account, decimal amount, double share) in Allocation.Take(4))
+                            {
+                                <li style="--src:@BankLedger.AccountColor(account)"><b></b>@account.Name <span>@Css(Math.Round(share * 100))%</span></li>
+                            }
+                        </ul>
+                    </div>
                 }
             </div>
         </section>
 
-        @if (OtherCurrencies.Count > 0)
-        {
-            <p class="bk-other-currencies">
-                Noutras moedas:
-                @foreach ((IncomeCurrency currency, decimal amount) in OtherCurrencies)
-                {
-                    <strong>@WorkFormat.Money(amount, false, currency)</strong>
-                }
-            </p>
-        }
-
-        @if (_snapshots.Count > 0)
-        {
-            <section class="card wk-panel" aria-label="Evolução do património">
-                <header class="cs-card-head"><h2>Evolução do património</h2><span class="wk-head-note">últimos 12 meses · em €</span></header>
-                <CasaLine Title="Evolução do património" Labels="@([.. _history.Select(p => p.Month.ToString("MMM yy", WorkFormat.Culture))])"
-                          Series="@([new CasaLine.LineSeries("Património", EntryColorStyle.Hex(EntryColor.Indigo), [.. _history.Select(p => (double)p.Amount)])])" />
-            </section>
-        }
-
         @foreach (IGrouping<string, BankAccountDto> group in Groups)
         {
             <section class="bk-group" aria-label="@group.Key">
-                <h2 class="bk-group-title">@group.Key</h2>
-                <div class="wk-sources">
+                <header class="bk-group-head">
+                    <h2>@group.Key</h2>
+                    <span>@WorkFormat.Count(group.Count(), "conta", "contas")</span>
+                </header>
+                <div class="bk-wallet">
                     @foreach (BankAccountDto account in group)
                     {
                         BalanceSnapshotDto? balance = BankLedger.CurrentBalance(account.Id, _snapshots);
                         ReceivedSince received = BankLedger.Received(account, balance, _linked, _sources);
                         bool expiring = account.Cards.Any(c => BankLedger.IsExpiringSoon(c, Store.Today));
+                        bool stale = balance is not null && Store.Today.DayNumber - balance.Date.DayNumber > StaleDays;
+                        string? number = !string.IsNullOrWhiteSpace(account.Iban) ? BankLedger.MaskIban(account.Iban)
+                            : account.Cards.FirstOrDefault() is { } card ? $"•••• {card.Last4}" : null;
 
-                        <a @key="account.Id" class="card wk-source-card bk-account @DragClass(account.Id)" href="bancos/conta/@account.Id" style="--src:@BankLedger.AccountColor(account)"
+                        <a @key="account.Id" class="bk-tile @DragClass(account.Id)" href="bancos/conta/@account.Id" style="--src:@BankLedger.AccountColor(account)"
                            title="Arrasta para mudar a ordem"
                            @ondragstart="() => _dragId = account.Id"
                            @ondragenter="() => _dropId = account.Id" @ondragenter:preventDefault
                            @ondragover:preventDefault
                            @ondrop="() => DropAsync(account.Id)" @ondrop:preventDefault
                            @ondragend="EndDrag">
-                            <span class="wk-source-badge">@BankLedger.AccountEmoji(account)</span>
-                            <span class="wk-source-info">
-                                <span class="wk-source-name">@account.Name</span>
-                                <span class="wk-source-meta">
-                                    @BankAccountTypes.Name(account.Type)
-                                    @if (expiring)
-                                    {
-                                        <span class="wk-chip pending-chip">Cartão a expirar</span>
-                                    }
-                                </span>
+                            <span class="bk-tile-top">
+                                <span class="bk-tile-type">@BankAccountTypes.Name(account.Type)</span>
+                                <span class="bk-tile-emoji">@BankLedger.AccountEmoji(account)</span>
                             </span>
-                            <span class="wk-source-figures">
+                            <span class="bk-tile-chip" aria-hidden="true"></span>
+                            <span class="bk-tile-balance">
                                 @if (balance is null)
                                 {
-                                    <strong class="wk-source-value flat">Sem saldo</strong>
+                                    <strong class="muted">Sem saldo</strong>
                                 }
                                 else
                                 {
-                                    <strong class="wk-source-value @(BankAccountTypes.IsCredit(account.Type) && balance.Amount > 0 ? "loss" : string.Empty)">@WorkFormat.Money(balance.Amount, false, account.Currency)</strong>
-                                    <small>a @balance.Date.ToString("d MMM yyyy", WorkFormat.Culture)</small>
+                                    <strong>@WorkFormat.Money(BankAccountTypes.IsCredit(account.Type) ? -balance.Amount : balance.Amount, false, account.Currency)</strong>
                                 }
                                 @if (received.Count > 0)
                                 {
-                                    <small class="win">@WorkFormat.Money(received.Amount, true, account.Currency) desde então</small>
+                                    <em>@WorkFormat.Money(received.Amount, true, account.Currency) do Trabalho</em>
                                 }
                             </span>
+                            <span class="bk-tile-foot">
+                                <span class="bk-tile-name">
+                                    <b>@account.Name</b>
+                                    @if (number is not null)
+                                    {
+                                        <code>@number</code>
+                                    }
+                                </span>
+                                <span class="bk-tile-flags">
+                                    @if (expiring)
+                                    {
+                                        <span class="bk-flag">Cartão a expirar</span>
+                                    }
+                                    @if (stale)
+                                    {
+                                        <span class="bk-flag">Atualizar saldo</span>
+                                    }
+                                    else if (balance is not null)
+                                    {
+                                        <small>@balance.Date.ToString("d MMM", WorkFormat.Culture)</small>
+                                    }
+                                </span>
+                            </span>
                         </a>
+                    }
+                    @if (group.Key == LastGroupKey)
+                    {
+                        <button type="button" class="bk-tile bk-tile-new" @onclick="() => _editorOpen = true">
+                            <Icon Name="IconName.Plus" Size="22" />
+                            <span>Nova conta</span>
+                        </button>
                     }
                 </div>
             </section>
@@ -162,7 +237,7 @@
     private IReadOnlyList<BalanceSnapshotDto> _snapshots = [];
     private IReadOnlyList<IncomeEntryDto> _linked = [];
     private IReadOnlyList<IncomeSourceDto> _sources = [];
-    private IReadOnlyList<NetWorthPoint> _history = [];
+    private IReadOnlyList<NetWorthPoint> _chartPoints = [];
     private IReadOnlyList<(IncomeCurrency Currency, decimal Amount)> _netWorth = [];
     private bool _loading = true;
     private bool _editorOpen;
@@ -175,6 +250,49 @@
 
     private IEnumerable<IGrouping<string, BankAccountDto>> Groups =>
         Active.GroupBy(a => string.IsNullOrWhiteSpace(a.Bank) ? NoBank : a.Bank.Trim(), StringComparer.CurrentCultureIgnoreCase);
+
+    private const double ChartWidth = 600;
+    private const double ChartHeight = 150;
+    private const double ChartPad = 10;
+
+
+    private decimal? MonthChange => _chartPoints.Count >= 2 ? _chartPoints[^1].Amount - _chartPoints[^2].Amount : null;
+
+    private string ChartRange => _chartPoints.Count >= 2 ? $"últimos {_chartPoints.Count} meses · em €" : "em €";
+
+    private IReadOnlyList<(BankAccountDto Account, decimal Amount, double Share)> Allocation
+    {
+        get
+        {
+            List<(BankAccountDto Account, decimal Amount)> positive = [.. Active
+                .Where(a => a.Currency == IncomeCurrency.Eur && !BankAccountTypes.IsCredit(a.Type))
+                .Select(a => (Account: a, Amount: BankLedger.CurrentBalance(a.Id, _snapshots)?.Amount ?? 0))
+                .Where(x => x.Amount > 0)
+                .OrderByDescending(x => x.Amount)];
+            decimal total = positive.Sum(x => x.Amount);
+
+            return total <= 0 ? [] : [.. positive.Select(x => (x.Account, x.Amount, (double)(x.Amount / total)))];
+        }
+    }
+
+    private double X(int index) => _chartPoints.Count < 2 ? 0 : index * ChartWidth / (_chartPoints.Count - 1);
+
+    private double Y(decimal amount)
+    {
+        double min = (double)Math.Min(0, _chartPoints.Min(p => p.Amount));
+        double max = (double)_chartPoints.Max(p => p.Amount);
+        double range = max - min;
+
+        return range <= 0 ? ChartHeight / 2 : ChartPad + (max - (double)amount) / range * (ChartHeight - 2 * ChartPad);
+    }
+
+    private string LinePath => string.Join(' ', _chartPoints.Select((p, index) => $"{(index == 0 ? "M" : "L")}{Css(X(index))},{Css(Y(p.Amount))}"));
+
+    private string AreaPath => $"{LinePath} L{Css(ChartWidth)},{Css(ChartHeight)} L0,{Css(ChartHeight)} Z";
+
+    private static string Css(double value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    private string? LastGroupKey => Groups.LastOrDefault()?.Key;
 
     private decimal NetWorthEur => _netWorth.Where(n => n.Currency == IncomeCurrency.Eur).Sum(n => n.Amount);
 
@@ -210,7 +328,7 @@
             _linked = await BankService.GetLinkedEntriesAsync();
             _sources = await IncomeService.GetSourcesAsync();
             _netWorth = BankLedger.NetWorth(_accounts, _snapshots);
-            _history = BankLedger.NetWorthHistory(_accounts, _snapshots, Store.Today, HistoryMonths);
+            _chartPoints = [.. BankLedger.NetWorthHistory(_accounts, _snapshots, Store.Today, HistoryMonths).SkipWhile(p => p.Amount == 0)];
         }
         catch (Exception ex) when (ex is NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
         {
