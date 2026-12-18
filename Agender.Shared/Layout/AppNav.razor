@@ -1,16 +1,25 @@
+@implements IDisposable
+@inject NavigationManager Navigation
+
 <nav class="app-nav" aria-label="Navegação principal">
     <span class="nav-brand" aria-hidden="true"></span>
 
     <ul class="nav-list">
         @foreach (NavItem item in Items)
         {
-            <li>
-                <NavLink class="nav-item" href="@item.Href" Match="@item.Match">
+            <li class="@(item.Primary ? null : "nav-secondary")">
+                <NavLink class="nav-item" href="@item.Href" Match="@item.Match" aria-label="@item.Label">
                     <Icon Name="item.Icon" Size="22" />
                     <span class="nav-label">@item.Label</span>
                 </NavLink>
             </li>
         }
+        <li class="nav-more">
+            <button type="button" class="nav-item @(_moreOpen || IsSecondaryActive ? "active" : null)" aria-expanded="@(_moreOpen ? "true" : "false")" aria-controls="nav-more-sheet" @onclick="() => _moreOpen = !_moreOpen">
+                <Icon Name="IconName.More" Size="22" />
+                <span class="nav-label">Mais</span>
+            </button>
+        </li>
     </ul>
 
     <div class="nav-user">
@@ -18,18 +27,58 @@
     </div>
 </nav>
 
+@if (_moreOpen)
+{
+    <div class="nav-sheet-backdrop" @onclick="() => _moreOpen = false"></div>
+    <div id="nav-more-sheet" class="nav-sheet" role="dialog" aria-label="Mais secções">
+        <ul class="nav-sheet-list">
+            @foreach (NavItem item in Items.Where(i => !i.Primary))
+            {
+                <li>
+                    <NavLink class="nav-sheet-item" href="@item.Href" Match="@item.Match" @onclick="() => _moreOpen = false">
+                        <Icon Name="item.Icon" Size="22" />
+                        <span>@item.Label</span>
+                    </NavLink>
+                </li>
+            }
+        </ul>
+    </div>
+}
+
 @code {
-    private record NavItem(string Href, string Label, IconName Icon, NavLinkMatch Match);
+    private record NavItem(string Href, string Label, IconName Icon, NavLinkMatch Match, bool Primary);
 
     private static readonly NavItem[] Items =
     [
-        new(string.Empty, "Agenda", IconName.Calendar, NavLinkMatch.All),
-        new("casa", "Casa", IconName.Home, NavLinkMatch.Prefix),
-        new("trabalho", "Trabalho", IconName.Wallet, NavLinkMatch.Prefix),
-        new("bancos", "Bancos", IconName.Bank, NavLinkMatch.Prefix),
-        new("relatorios", "Relatórios", IconName.BarChart, NavLinkMatch.Prefix),
-        new("projetos", "Agendas", IconName.Folder, NavLinkMatch.Prefix),
-        new("partilhas", "Partilhas", IconName.Share, NavLinkMatch.Prefix),
-        new("definicoes", "Definições", IconName.Settings, NavLinkMatch.Prefix)
+        new(string.Empty, "Agenda", IconName.Calendar, NavLinkMatch.All, true),
+        new("casa", "Casa", IconName.Home, NavLinkMatch.Prefix, true),
+        new("trabalho", "Trabalho", IconName.Wallet, NavLinkMatch.Prefix, true),
+        new("bancos", "Bancos", IconName.Bank, NavLinkMatch.Prefix, true),
+        new("relatorios", "Relatórios", IconName.BarChart, NavLinkMatch.Prefix, false),
+        new("projetos", "Agendas", IconName.Folder, NavLinkMatch.Prefix, false),
+        new("partilhas", "Partilhas", IconName.Share, NavLinkMatch.Prefix, false),
+        new("definicoes", "Definições", IconName.Settings, NavLinkMatch.Prefix, false)
     ];
+
+    private bool _moreOpen;
+
+    private bool IsSecondaryActive
+    {
+        get
+        {
+            string path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0];
+            return Items.Any(i => !i.Primary && (path == i.Href || path.StartsWith(i.Href + "/", StringComparison.Ordinal)));
+        }
+    }
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) =>
+        _ = InvokeAsync(() =>
+        {
+            _moreOpen = false;
+            StateHasChanged();
+        });
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
 }

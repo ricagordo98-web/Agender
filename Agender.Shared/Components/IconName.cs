@@ -52,5 +52,6 @@ public enum IconName
     Sparkles,
     Utensils,
     Bell,
-    Zap
+    Zap,
+    More
 }
