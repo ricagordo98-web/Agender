@@ -1031,3 +1031,7 @@ body.ml-drag-active, body.ml-drag-active * { cursor: grabbing !important; user-s
 .ub-sim-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 14px; }
 .ub-sim-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .ub-insight-list { display: grid; gap: 4px; margin: 0; padding-left: 18px; color: var(--text-muted); font-size: 12.5px; }
+
+@media (max-width: 640px) {
+    .cs-legend-toggles button { min-height: 32px; padding: 4px 12px; }
+}

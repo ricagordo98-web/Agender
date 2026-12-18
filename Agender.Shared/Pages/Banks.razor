@@ -11,6 +11,12 @@
 
 <div class="page wk-page bk-page">
     <PageHeader Title="Bancos" Subtitle="As tuas contas e cartões, com o último saldo de cada uma e o que entrou do Trabalho.">
+        @if (Active.Count > 1)
+        {
+            <button type="button" class="btn btn-ghost bk-sort-toggle" aria-pressed="@(_sorting ? "true" : "false")" @onclick="() => _sorting = !_sorting">
+                <Icon Name="@(_sorting ? IconName.Check : IconName.List)" Size="16" /> @(_sorting ? "Concluído" : "Ordenar")
+            </button>
+        }
         <button type="button" class="btn btn-primary" @onclick="() => _editorOpen = true">
             <Icon Name="IconName.Plus" Size="16" /> Nova conta
         </button>
@@ -26,185 +32,238 @@
     }
     else
     {
-        <section class="bk-hero" aria-label="Património">
-            <div class="bk-hero-main">
-                <span class="bk-eyebrow">Património líquido</span>
-                <strong class="bk-hero-value">@Money(NetWorthEur)</strong>
-                <div class="bk-hero-sub">
-                    @if (MonthChange is { } change)
-                    {
-                        <span class="bk-delta @WorkFormat.Tone(change)">@Money(change, signed: true) <small>vs. mês anterior</small></span>
-                    }
-                    @foreach ((IncomeCurrency currency, decimal amount) in OtherCurrencies)
-                    {
-                        <span class="bk-currency">@WorkFormat.Money(amount, false, currency)</span>
-                    }
-                </div>
-
-                <dl class="bk-hero-stats">
-                    <div>
-                        <dt>Recebido do Trabalho</dt>
-                        <dd class="@(TotalReceivedEur > 0 ? "win" : string.Empty)">@Money(TotalReceivedEur, signed: TotalReceivedEur != 0)</dd>
-                        <dd class="bk-stat-note">@(ReceivedEur > 0 ? $"{Money(ReceivedEur, signed: true)} desde os últimos saldos" : "no total, em todas as contas")</dd>
-                    </div>
-                    <div>
-                        <dt>Dívida de cartões</dt>
-                        <dd class="@(CreditDebtEur > 0 ? "loss" : string.Empty)">@Money(CreditDebtEur)</dd>
-                        <dd class="bk-stat-note">@WorkFormat.Count(Active.Count(a => BankAccountTypes.IsCredit(a.Type)), "cartão de crédito", "cartões de crédito")</dd>
-                    </div>
-                    <div class="@(OldestUpdate is { } oldestStale && oldestStale.Days > StaleDays ? "stale" : string.Empty)">
-                        <dt>Saldo mais antigo</dt>
-                        @if (OldestUpdate is { } oldest)
+        @if (!_sorting)
+        {
+            <section class="bk-hero" aria-label="Património">
+                <div class="bk-hero-main">
+                    <span class="bk-eyebrow">Património líquido</span>
+                    <strong class="bk-hero-value">@Money(NetWorthEur)</strong>
+                    <div class="bk-hero-sub">
+                        @if (MonthChange is { } change)
                         {
-                            <dd>@(oldest.Days == 0 ? "Hoje" : WorkFormat.Count(oldest.Days, "dia", "dias"))</dd>
-                            <dd class="bk-stat-note">@oldest.Account.Name</dd>
+                            <span class="bk-delta @WorkFormat.Tone(change)">@Money(change, signed: true) <small>vs. mês anterior</small></span>
                         }
-                        else
+                        @foreach ((IncomeCurrency currency, decimal amount) in OtherCurrencies)
                         {
-                            <dd>—</dd>
-                            <dd class="bk-stat-note">sem saldos</dd>
+                            <span class="bk-currency">@WorkFormat.Money(amount, false, currency)</span>
                         }
                     </div>
-                </dl>
-            </div>
 
-            <div class="bk-hero-chart">
-                <div class="bk-chart-head">
-                    <span class="bk-eyebrow">Evolução</span>
-                    <span class="bk-chart-range">@ChartRange</span>
-                </div>
-                @if (_chartPoints.Count >= 2)
-                {
-                    <svg class="bk-spark" viewBox="0 0 @ChartWidth @ChartHeight" preserveAspectRatio="none" role="img" aria-label="Evolução do património">
-                        <defs>
-                            <linearGradient id="bk-spark-fill" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" style="stop-color:var(--accent);stop-opacity:0.38" />
-                                <stop offset="100%" style="stop-color:var(--accent);stop-opacity:0" />
-                            </linearGradient>
-                        </defs>
-                        <path class="bk-spark-area" d="@AreaPath" fill="url(#bk-spark-fill)" />
-                        <path class="bk-spark-line" d="@LinePath" vector-effect="non-scaling-stroke" />
-                    </svg>
-                    <div class="bk-spark-dots" aria-hidden="true">
-                        @for (int index = 0; index < _chartPoints.Count; index++)
-                        {
-                            NetWorthPoint point = _chartPoints[index];
-                            <span class="bk-spark-dot @(index == _chartPoints.Count - 1 ? "last" : string.Empty)" style="left:@Css(X(index) / ChartWidth * 100)%;top:@Css(Y(point.Amount) / ChartHeight * 100)%"
-                                  title="@($"{point.Month.ToString("MMMM yyyy", WorkFormat.Culture)}: {Money(point.Amount)}")"></span>
-                        }
-                    </div>
-                    <div class="bk-spark-axis">
-                        <span>@_chartPoints[0].Month.ToString("MMM yy", WorkFormat.Culture)</span>
-                        <span>@_chartPoints[^1].Month.ToString("MMM yy", WorkFormat.Culture)</span>
-                    </div>
-                }
-                else
-                {
-                    <p class="bk-spark-empty">A evolução aparece quando tiveres saldos registados em meses diferentes.</p>
-                }
-
-                @if (Allocation.Count > 0)
-                {
-                    <div class="bk-alloc" aria-label="Distribuição por conta">
-                        <div class="bk-alloc-bar">
-                            @foreach ((BankAccountDto account, decimal amount, double share) in Allocation)
+                    <dl class="bk-hero-stats">
+                        <div>
+                            <dt>Recebido do Trabalho</dt>
+                            <dd class="@(TotalReceivedEur > 0 ? "win" : string.Empty)">@Money(TotalReceivedEur, signed: TotalReceivedEur != 0)</dd>
+                            <dd class="bk-stat-note">@(ReceivedEur > 0 ? $"{Money(ReceivedEur, signed: true)} desde os últimos saldos" : "no total, em todas as contas")</dd>
+                        </div>
+                        <div>
+                            <dt>Dívida de cartões</dt>
+                            <dd class="@(CreditDebtEur > 0 ? "loss" : string.Empty)">@Money(CreditDebtEur)</dd>
+                            <dd class="bk-stat-note">@WorkFormat.Count(Active.Count(a => BankAccountTypes.IsCredit(a.Type)), "cartão de crédito", "cartões de crédito")</dd>
+                        </div>
+                        <div class="@(OldestUpdate is { } oldestStale && oldestStale.Days > StaleDays ? "stale" : string.Empty)">
+                            <dt>Saldo mais antigo</dt>
+                            @if (OldestUpdate is { } oldest)
                             {
-                                <i style="flex-grow:@Css(share);--src:@BankLedger.AccountColor(account)" title="@($"{account.Name}: {Money(amount)}")"></i>
+                                <dd>@(oldest.Days == 0 ? "Hoje" : WorkFormat.Count(oldest.Days, "dia", "dias"))</dd>
+                                <dd class="bk-stat-note">@oldest.Account.Name</dd>
+                            }
+                            else
+                            {
+                                <dd>—</dd>
+                                <dd class="bk-stat-note">sem saldos</dd>
                             }
                         </div>
-                        <ul class="bk-alloc-legend">
-                            @foreach ((BankAccountDto account, decimal amount, double share) in Allocation.Take(4))
+                    </dl>
+                </div>
+
+                <div class="bk-hero-chart">
+                    <div class="bk-chart-head">
+                        <span class="bk-eyebrow">Evolução</span>
+                        <span class="bk-chart-range">@ChartRange</span>
+                    </div>
+                    @if (_chartPoints.Count >= 2)
+                    {
+                        <svg class="bk-spark" viewBox="0 0 @ChartWidth @ChartHeight" preserveAspectRatio="none" role="img" aria-label="Evolução do património">
+                            <defs>
+                                <linearGradient id="bk-spark-fill" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" style="stop-color:var(--accent);stop-opacity:0.38" />
+                                    <stop offset="100%" style="stop-color:var(--accent);stop-opacity:0" />
+                                </linearGradient>
+                            </defs>
+                            <path class="bk-spark-area" d="@AreaPath" fill="url(#bk-spark-fill)" />
+                            <path class="bk-spark-line" d="@LinePath" vector-effect="non-scaling-stroke" />
+                        </svg>
+                        <div class="bk-spark-dots" aria-hidden="true">
+                            @for (int index = 0; index < _chartPoints.Count; index++)
                             {
-                                <li style="--src:@BankLedger.AccountColor(account)"><b></b>@account.Name <span>@Css(Math.Round(share * 100))%</span></li>
+                                NetWorthPoint point = _chartPoints[index];
+                                <span class="bk-spark-dot @(index == _chartPoints.Count - 1 ? "last" : string.Empty)" style="left:@Css(X(index) / ChartWidth * 100)%;top:@Css(Y(point.Amount) / ChartHeight * 100)%"
+                                      title="@($"{point.Month.ToString("MMMM yyyy", WorkFormat.Culture)}: {Money(point.Amount)}")"></span>
+                            }
+                        </div>
+                        <div class="bk-spark-axis">
+                            <span>@_chartPoints[0].Month.ToString("MMM yy", WorkFormat.Culture)</span>
+                            <span>@_chartPoints[^1].Month.ToString("MMM yy", WorkFormat.Culture)</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="bk-spark-empty">A evolução aparece quando tiveres saldos registados em meses diferentes.</p>
+                    }
+
+                    @if (Allocation.Count > 0)
+                    {
+                        <div class="bk-alloc" aria-label="Distribuição por conta">
+                            <div class="bk-alloc-bar">
+                                @foreach ((BankAccountDto account, decimal amount, double share) in Allocation)
+                                {
+                                    <i style="flex-grow:@Css(share);--src:@BankLedger.AccountColor(account)" title="@($"{account.Name}: {Money(amount)}")"></i>
+                                }
+                            </div>
+                            <ul class="bk-alloc-legend">
+                                @foreach ((BankAccountDto account, decimal amount, double share) in Allocation.Take(4))
+                                {
+                                    <li style="--src:@BankLedger.AccountColor(account)"><b></b>@account.Name <span>@Css(Math.Round(share * 100))%</span></li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                </div>
+            </section>
+        }
+
+        @if (_sorting)
+        {
+            List<IGrouping<string, BankAccountDto>> sortGroups = [.. Groups];
+
+            <section class="card bk-sort" aria-label="Ordenar contas">
+                <p class="bk-sort-hint">Usa as setas para mudar a ordem dos bancos e das contas de cada banco.</p>
+                @for (int g = 0; g < sortGroups.Count; g++)
+                {
+                    IGrouping<string, BankAccountDto> group = sortGroups[g];
+                    List<BankAccountDto> accounts = [.. group];
+                    int groupIndex = g;
+
+                    <div class="bk-sort-group" @key="group.Key">
+                        <div class="bk-sort-bank">
+                            <strong>@group.Key</strong>
+                            <button type="button" class="icon-btn" aria-label="Subir @group.Key" disabled="@(_busy || groupIndex == 0)" @onclick="() => MoveGroupAsync(group.Key, -1)">
+                                <Icon Name="IconName.ArrowUp" Size="16" />
+                            </button>
+                            <button type="button" class="icon-btn" aria-label="Descer @group.Key" disabled="@(_busy || groupIndex == sortGroups.Count - 1)" @onclick="() => MoveGroupAsync(group.Key, 1)">
+                                <Icon Name="IconName.ArrowDown" Size="16" />
+                            </button>
+                        </div>
+                        <ul class="bk-sort-list">
+                            @for (int i = 0; i < accounts.Count; i++)
+                            {
+                                BankAccountDto account = accounts[i];
+                                int index = i;
+
+                                <li @key="account.Id" style="--src:@BankLedger.AccountColor(account)">
+                                    <span class="bk-sort-badge" aria-hidden="true">@BankLedger.AccountEmoji(account)</span>
+                                    <span class="bk-sort-name">
+                                        <b>@account.Name</b>
+                                        <small>@BankAccountTypes.Name(account.Type)</small>
+                                    </span>
+                                    <button type="button" class="icon-btn" aria-label="Subir @account.Name" disabled="@(_busy || index == 0)" @onclick="() => MoveAccountAsync(account.Id, -1)">
+                                        <Icon Name="IconName.ArrowUp" Size="16" />
+                                    </button>
+                                    <button type="button" class="icon-btn" aria-label="Descer @account.Name" disabled="@(_busy || index == accounts.Count - 1)" @onclick="() => MoveAccountAsync(account.Id, 1)">
+                                        <Icon Name="IconName.ArrowDown" Size="16" />
+                                    </button>
+                                </li>
                             }
                         </ul>
                     </div>
                 }
-            </div>
-        </section>
-
-        @foreach (IGrouping<string, BankAccountDto> group in Groups)
-        {
-            <section class="bk-group" aria-label="@group.Key">
-                <header class="bk-group-head">
-                    <h2>@group.Key</h2>
-                    <span>@WorkFormat.Count(group.Count(), "conta", "contas")</span>
-                </header>
-                <div class="bk-wallet">
-                    @foreach (BankAccountDto account in group)
-                    {
-                        BalanceSnapshotDto? balance = BankLedger.CurrentBalance(account.Id, _snapshots);
-                        ReceivedSince received = BankLedger.Received(account, balance, _linked, _sources);
-                        decimal? current = BankLedger.Balance(account, _snapshots, _linked, _sources);
-                        bool expiring = account.Cards.Any(c => BankLedger.IsExpiringSoon(c, Store.Today));
-                        bool stale = balance is not null && Store.Today.DayNumber - balance.Date.DayNumber > StaleDays;
-                        string? number = !string.IsNullOrWhiteSpace(account.Iban) ? BankLedger.MaskIban(account.Iban)
-                            : account.Cards.FirstOrDefault() is { } card ? $"•••• {card.Last4}" : null;
-
-                        <a @key="account.Id" class="bk-tile @DragClass(account.Id)" href="bancos/conta/@account.Id" style="--src:@BankLedger.AccountColor(account)"
-                           title="Arrasta para mudar a ordem"
-                           @ondragstart="() => _dragId = account.Id"
-                           @ondragenter="() => _dropId = account.Id" @ondragenter:preventDefault
-                           @ondragover:preventDefault
-                           @ondrop="() => DropAsync(account.Id)" @ondrop:preventDefault
-                           @ondragend="EndDrag">
-                            <span class="bk-tile-top">
-                                <span class="bk-tile-type">@BankAccountTypes.Name(account.Type)</span>
-                                <span class="bk-tile-emoji">@BankLedger.AccountEmoji(account)</span>
-                            </span>
-                            <span class="bk-tile-chip" aria-hidden="true"></span>
-                            <span class="bk-tile-balance">
-                                @if (current is not { } amount)
-                                {
-                                    <strong class="muted">Sem saldo</strong>
-                                }
-                                else
-                                {
-                                    <strong>@WorkFormat.Money(BankLedger.Signed(account, amount), false, account.Currency)</strong>
-                                }
-                                @if (received.Count > 0)
-                                {
-                                    <em>@WorkFormat.Money(received.Amount, true, account.Currency) desde o saldo</em>
-                                }
-                                @if (BankLedger.Received(account, null, _linked, _sources) is { Count: > 0 } total)
-                                {
-                                    <small class="bk-tile-total">@WorkFormat.Money(total.Amount, false, account.Currency) recebidos do Trabalho</small>
-                                }
-                            </span>
-                            <span class="bk-tile-foot">
-                                <span class="bk-tile-name">
-                                    <b>@account.Name</b>
-                                    @if (number is not null)
-                                    {
-                                        <code>@number</code>
-                                    }
-                                </span>
-                                <span class="bk-tile-flags">
-                                    @if (expiring)
-                                    {
-                                        <span class="bk-flag">Cartão a expirar</span>
-                                    }
-                                    @if (stale)
-                                    {
-                                        <span class="bk-flag">Atualizar saldo</span>
-                                    }
-                                    else if (balance is not null)
-                                    {
-                                        <small>@balance.Date.ToString("d MMM", WorkFormat.Culture)</small>
-                                    }
-                                </span>
-                            </span>
-                        </a>
-                    }
-                    @if (group.Key == LastGroupKey)
-                    {
-                        <button type="button" class="bk-tile bk-tile-new" @onclick="() => _editorOpen = true">
-                            <Icon Name="IconName.Plus" Size="22" />
-                            <span>Nova conta</span>
-                        </button>
-                    }
-                </div>
             </section>
+        }
+        else
+        {
+            @foreach (IGrouping<string, BankAccountDto> group in Groups)
+            {
+                <section class="bk-group" aria-label="@group.Key">
+                    <header class="bk-group-head">
+                        <h2>@group.Key</h2>
+                        <span>@WorkFormat.Count(group.Count(), "conta", "contas")</span>
+                    </header>
+                    <div class="bk-wallet">
+                        @foreach (BankAccountDto account in group)
+                        {
+                            BalanceSnapshotDto? balance = BankLedger.CurrentBalance(account.Id, _snapshots);
+                            ReceivedSince received = BankLedger.Received(account, balance, _linked, _sources);
+                            decimal? current = BankLedger.Balance(account, _snapshots, _linked, _sources);
+                            bool expiring = account.Cards.Any(c => BankLedger.IsExpiringSoon(c, Store.Today));
+                            bool stale = balance is not null && Store.Today.DayNumber - balance.Date.DayNumber > StaleDays;
+                            string? number = !string.IsNullOrWhiteSpace(account.Iban) ? BankLedger.MaskIban(account.Iban)
+                                : account.Cards.FirstOrDefault() is { } card ? $"•••• {card.Last4}" : null;
+
+                            <a @key="account.Id" class="bk-tile @DragClass(account.Id)" href="bancos/conta/@account.Id" style="--src:@BankLedger.AccountColor(account)"
+                               title="Arrasta para mudar a ordem"
+                               @ondragstart="() => _dragId = account.Id"
+                               @ondragenter="() => _dropId = account.Id" @ondragenter:preventDefault
+                               @ondragover:preventDefault
+                               @ondrop="() => DropAsync(account.Id)" @ondrop:preventDefault
+                               @ondragend="EndDrag">
+                                <span class="bk-tile-top">
+                                    <span class="bk-tile-type">@BankAccountTypes.Name(account.Type)</span>
+                                    <span class="bk-tile-emoji">@BankLedger.AccountEmoji(account)</span>
+                                </span>
+                                <span class="bk-tile-chip" aria-hidden="true"></span>
+                                <span class="bk-tile-balance">
+                                    @if (current is not { } amount)
+                                    {
+                                        <strong class="muted">Sem saldo</strong>
+                                    }
+                                    else
+                                    {
+                                        <strong>@WorkFormat.Money(BankLedger.Signed(account, amount), false, account.Currency)</strong>
+                                    }
+                                    @if (received.Count > 0)
+                                    {
+                                        <em>@WorkFormat.Money(received.Amount, true, account.Currency) desde o saldo</em>
+                                    }
+                                    @if (BankLedger.Received(account, null, _linked, _sources) is { Count: > 0 } total)
+                                    {
+                                        <small class="bk-tile-total">@WorkFormat.Money(total.Amount, false, account.Currency) recebidos do Trabalho</small>
+                                    }
+                                </span>
+                                <span class="bk-tile-foot">
+                                    <span class="bk-tile-name">
+                                        <b>@account.Name</b>
+                                        @if (number is not null)
+                                        {
+                                            <code>@number</code>
+                                        }
+                                    </span>
+                                    <span class="bk-tile-flags">
+                                        @if (expiring)
+                                        {
+                                            <span class="bk-flag">Cartão a expirar</span>
+                                        }
+                                        @if (stale)
+                                        {
+                                            <span class="bk-flag">Atualizar saldo</span>
+                                        }
+                                        else if (balance is not null)
+                                        {
+                                            <small>@balance.Date.ToString("d MMM", WorkFormat.Culture)</small>
+                                        }
+                                    </span>
+                                </span>
+                            </a>
+                        }
+                        @if (group.Key == LastGroupKey)
+                        {
+                            <button type="button" class="bk-tile bk-tile-new" @onclick="() => _editorOpen = true">
+                                <Icon Name="IconName.Plus" Size="22" />
+                                <span>Nova conta</span>
+                            </button>
+                        }
+                    </div>
+                </section>
+            }
         }
 
         @if (Archived.Count > 0)
@@ -247,6 +306,8 @@
     private bool _loading = true;
     private bool _editorOpen;
     private Guid? _dragId;
+    private bool _sorting;
+    private bool _busy;
     private Guid? _dropId;
 
     private List<BankAccountDto> Active => [.. _accounts.Where(a => !a.IsArchived)];
@@ -386,7 +447,49 @@
         BankAccountDto account = ordered[from];
         ordered.RemoveAt(from);
         ordered.Insert(to, account);
+        await SaveOrderAsync(ordered);
+    }
+
+    private async Task MoveAccountAsync(Guid id, int delta)
+    {
+        List<List<BankAccountDto>> groups = [.. Groups.Select(g => g.ToList())];
+
+        if (groups.FirstOrDefault(g => g.Any(a => a.Id == id)) is not { } group)
+        {
+            return;
+        }
+
+        int index = group.FindIndex(a => a.Id == id);
+        int target = index + delta;
+
+        if (target < 0 || target >= group.Count)
+        {
+            return;
+        }
+
+        (group[index], group[target]) = (group[target], group[index]);
+        await SaveOrderAsync([.. groups.SelectMany(g => g)]);
+    }
+
+    private async Task MoveGroupAsync(string key, int delta)
+    {
+        List<IGrouping<string, BankAccountDto>> groups = [.. Groups];
+        int index = groups.FindIndex(g => g.Key == key);
+        int target = index + delta;
+
+        if (index < 0 || target < 0 || target >= groups.Count)
+        {
+            return;
+        }
+
+        (groups[index], groups[target]) = (groups[target], groups[index]);
+        await SaveOrderAsync([.. groups.SelectMany(g => g)]);
+    }
+
+    private async Task SaveOrderAsync(List<BankAccountDto> ordered)
+    {
         ordered.AddRange(Archived);
+        _busy = true;
 
         try
         {
@@ -396,6 +499,10 @@
         catch (Exception ex) when (ex is NotFoundException or PersistenceException or ServerUnavailableException or UnauthorizedAccessException)
         {
             Toasts.Show("Não foi possível mudar a ordem.", ToastKind.Error);
+        }
+        finally
+        {
+            _busy = false;
         }
     }
 
