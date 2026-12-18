@@ -500,6 +500,8 @@
 }
 
 .bk-sort-toggle { display: none; }
+.bk-sort-toggle[aria-pressed="true"] { display: inline-flex; }
+.wk-cal-value-short { display: none; }
 .bk-sort { display: grid; gap: 16px; margin-bottom: 22px; padding: 16px; animation: bk-rise 0.35s var(--ease) both; }
 .bk-sort-hint { margin: 0; font-size: 13px; color: var(--text-muted); }
 .bk-sort-group { display: grid; gap: 8px; }
@@ -523,7 +525,10 @@
     .wk-cal-day { position: relative; justify-items: center; gap: 1px; min-height: 50px; padding: 5px 3px; border-radius: 10px; text-align: center; }
     .wk-cal-day:hover { transform: none; }
     .wk-cal-day.today .wk-cal-num { justify-self: center; }
-    .wk-cal-value { max-width: 100%; overflow: hidden; font-size: 10.5px; letter-spacing: -0.03em; white-space: nowrap; text-overflow: clip; }
+    .wk-cal-value { display: none; }
+    .wk-cal-value-short { display: block; max-width: 100%; overflow: hidden; font-size: 10px; font-weight: 700; letter-spacing: -0.03em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .wk-cal-day.win .wk-cal-value-short { color: var(--win); }
+    .wk-cal-day.loss .wk-cal-value-short { color: var(--loss); }
     .wk-cal-count { display: none; }
     .wk-cal-note { position: absolute; top: 6px; right: 5px; width: 7px; height: 7px; overflow: hidden; border-radius: 50%; font-size: 0; background: currentColor; }
 
