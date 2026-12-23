@@ -70,3 +70,10 @@
 }
 
 .ag-edit:hover { background: var(--surface-hover); color: var(--text); }
+
+@media (max-width: 640px) {
+    .ag-list { gap: 8px; }
+    .ag-chip { min-height: 40px; padding: 4px 4px 4px 10px; }
+    .ag-name { align-self: stretch; padding: 0 8px 0 6px; font-size: 14px; }
+    .ag-edit { width: 32px; height: 32px; }
+}

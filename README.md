@@ -95,3 +95,6 @@ When the household has two or more members, the agenda page shows a strip with e
 ### Running the server for the household
 
 `scripts/Servidor-Partilhado.ps1` starts the server listening on every network interface (`-Port` defaults to 5018). Use `-AbrirFirewall` (as administrator) once to allow the port on private networks and `-InstalarTarefa` to start it at every logon. Prefer a private network such as Tailscale to reach it from outside the house and set `Agender:AllowRegistration=false` after both accounts exist.
+
+## Banks (Bancos)
+Per user. Every account or card is an account with a type (checking, savings, credit card, meal card, prepaid, brokerage, cash) and its own currency; debit cards are stored as card records inside an account (last 4 digits and expiry only). Balances are recorded by hand ("Registar saldo", one per day). Each account shows its last recorded balance and the Work income received since then; the overview adds up net worth per currency (credit card debt subtracts) and its evolution over 12 months. In Work, every entry that becomes "Ganho" (created, approved or edited) asks which account the money went to.

@@ -24,6 +24,7 @@
                     @if (totals is not null)
                     {
                         <span class="wk-cal-value">@WorkFormat.Money(totals.Net, currency: Currency)</span>
+                        <span class="wk-cal-value-short" aria-hidden="true">@ShortMoney(totals.Net)</span>
                         <span class="wk-cal-count">@WorkFormat.Count(totals.Count, Singular, Plural)</span>
                     }
                     @if (note is not null)
@@ -117,6 +118,17 @@
 
         decimal ratio = 0.25m + 0.75m * Math.Abs(totals.Net) / _maxAbs;
         return Math.Round(ratio, 2).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private string ShortMoney(decimal value)
+    {
+        decimal abs = Math.Abs(value);
+        string sign = value > 0 ? "+" : value < 0 ? "-" : string.Empty;
+        string amount = abs >= 1000
+            ? (abs / 1000).ToString("0.#", WorkFormat.Culture) + "k"
+            : abs >= 10 ? abs.ToString("0", WorkFormat.Culture) : abs.ToString("0.00", WorkFormat.Culture);
+
+        return $"{sign}{amount} {WorkFormat.Symbol(Currency)}";
     }
 
     private string Label(DateOnly day, LedgerTotals? totals, string? note) =>

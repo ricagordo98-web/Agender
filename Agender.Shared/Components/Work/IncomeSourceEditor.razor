@@ -48,6 +48,22 @@
         </label>
 
         <label class="cs-check">
+            <input type="checkbox" @bind="_partialWithdrawals" />
+            Levantamentos parciais (o que ganhas fica pendente na plataforma até levantares; podes levantar só uma parte)
+        </label>
+
+        @if (_partialWithdrawals)
+        {
+            <label class="cs-field">Mínimo para levantar (opcional)
+                <span class="wk-qa-amount">
+                    <input class="field" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 5,00" @bind="_minimumWithdrawal" />
+                    <span aria-hidden="true">@IncomeCurrencies.Symbol(_currency)</span>
+                </span>
+                <small class="cs-hint">Quando o saldo na plataforma chegar a este valor, aparece «pronto a levantar».</small>
+            </label>
+        }
+
+        <label class="cs-check">
             <input type="checkbox" @bind="_includeInReport" />
             Incluir no relatório PDF (se desligares, a fonte começa desmarcada ao exportar)
         </label>
@@ -86,6 +102,8 @@
     private IncomeCurrency _currency = IncomeCurrency.Eur;
     private bool _archived;
     private bool _includeInReport = true;
+    private bool _partialWithdrawals;
+    private decimal? _minimumWithdrawal;
     private bool _busy;
     private bool _confirmDelete;
 
@@ -112,6 +130,8 @@
             _currency = Source.Currency;
             _archived = Source.IsArchived;
             _includeInReport = !Source.ExcludeFromReport;
+            _partialWithdrawals = Source.PartialWithdrawals;
+            _minimumWithdrawal = Source.MinimumWithdrawal;
         }
     }
 
@@ -126,7 +146,8 @@
 
         try
         {
-            IncomeSourceInput input = new(_name.Trim(), _emoji, _color, _archived, _currency, !_includeInReport, _customColor);
+            IncomeSourceInput input = new(_name.Trim(), _emoji, _color, _archived, _currency, !_includeInReport, _customColor,
+                _partialWithdrawals, _partialWithdrawals && _minimumWithdrawal > 0 ? _minimumWithdrawal : null);
             IncomeSourceDto saved = Source is null
                 ? await IncomeService.CreateSourceAsync(input)
                 : await IncomeService.UpdateSourceAsync(Source.Id, input);

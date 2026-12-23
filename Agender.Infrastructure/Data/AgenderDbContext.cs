@@ -135,6 +135,12 @@ public class AgenderDbContext(DbContextOptions<AgenderDbContext> options) : Iden
 
     public DbSet<IncomeEntry> IncomeEntries => Set<IncomeEntry>();
 
+    public DbSet<BankAccount> BankAccounts => Set<BankAccount>();
+
+    public DbSet<BankCard> BankCards => Set<BankCard>();
+
+    public DbSet<BalanceSnapshot> BalanceSnapshots => Set<BalanceSnapshot>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -293,6 +299,41 @@ public class AgenderDbContext(DbContextOptions<AgenderDbContext> options) : Iden
             entity.Property(e => e.Status).HasConversion<string>().HasMaxLength(20).HasDefaultValue(IncomeEntryStatus.Earned).HasSentinel(IncomeEntryStatus.Earned);
             entity.HasOne<IncomeSource>().WithMany().HasForeignKey(e => e.SourceId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(UserIdProperty, nameof(IncomeEntry.SourceId), nameof(IncomeEntry.Date));
+            entity.HasOne<BankAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<BankAccount>(entity =>
+        {
+            ConfigureOwnership(entity);
+            entity.HasKey(a => a.Id);
+            entity.Property(a => a.Name).HasMaxLength(BankAccount.NameMaxLength);
+            entity.Property(a => a.Bank).HasMaxLength(BankAccount.BankMaxLength);
+            entity.Property(a => a.Type).HasConversion<string>().HasMaxLength(20);
+            entity.Property(a => a.Currency).HasConversion<string>().HasMaxLength(8);
+            entity.Property(a => a.Emoji).HasMaxLength(BankAccount.EmojiMaxLength);
+            entity.Property(a => a.Color).HasConversion<string>().HasMaxLength(20);
+            entity.Property(a => a.CustomColor).HasMaxLength(ColorHex.Length);
+            entity.Property(a => a.Iban).HasMaxLength(BankAccount.IbanMaxLength);
+            entity.Property(a => a.Note).HasMaxLength(BankAccount.NoteMaxLength);
+        });
+
+        modelBuilder.Entity<BankCard>(entity =>
+        {
+            ConfigureOwnership(entity);
+            entity.HasKey(c => c.Id);
+            entity.Property(c => c.Label).HasMaxLength(BankCard.LabelMaxLength);
+            entity.Property(c => c.Last4).HasMaxLength(4);
+            entity.Property(c => c.Note).HasMaxLength(BankCard.NoteMaxLength);
+            entity.HasOne<BankAccount>().WithMany().HasForeignKey(c => c.AccountId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<BalanceSnapshot>(entity =>
+        {
+            ConfigureOwnership(entity);
+            entity.HasKey(s => s.Id);
+            entity.Property(s => s.Note).HasMaxLength(BalanceSnapshot.NoteMaxLength);
+            entity.HasOne<BankAccount>().WithMany().HasForeignKey(s => s.AccountId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(UserIdProperty, nameof(BalanceSnapshot.AccountId), nameof(BalanceSnapshot.Date)).IsUnique();
         });
 
         modelBuilder.Entity<DayNote>(entity =>

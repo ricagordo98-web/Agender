@@ -109,6 +109,16 @@ public class IncomeSourceInputValidator : AbstractValidator<IncomeSourceInput>
         RuleFor(s => s.Color).IsInEnum();
         RuleFor(s => s.CustomColor).Must(ColorHex.IsValid).WithMessage("The color must be in the #RRGGBB format.");
         RuleFor(s => s.Currency).IsInEnum();
+        RuleFor(s => s.MinimumWithdrawal).GreaterThan(0).LessThanOrEqualTo(IncomeEntry.MaxAmount).When(s => s.MinimumWithdrawal is not null);
+    }
+}
+
+public class WithdrawalInputValidator : AbstractValidator<WithdrawalInput>
+{
+    public WithdrawalInputValidator()
+    {
+        RuleFor(w => w.Amount).GreaterThan(0).LessThanOrEqualTo(IncomeEntry.MaxAmount);
+        RuleFor(w => w.ConvertedAmount).GreaterThan(0).LessThanOrEqualTo(IncomeEntry.MaxAmount).When(w => w.ConvertedAmount is not null);
     }
 }
 
@@ -122,5 +132,44 @@ public class IncomeEntryInputValidator : AbstractValidator<IncomeEntryInput>
         RuleFor(e => e.Platform).NotNull().MaximumLength(IncomeEntry.PlatformMaxLength);
         RuleFor(e => e.Note).NotNull().MaximumLength(IncomeEntry.NoteMaxLength);
         RuleFor(e => e.Status).IsInEnum();
+    }
+}
+
+public class BankAccountInputValidator : AbstractValidator<BankAccountInput>
+{
+    public BankAccountInputValidator()
+    {
+        RuleFor(a => a.Name).NotEmpty().MaximumLength(BankAccount.NameMaxLength);
+        RuleFor(a => a.Bank).NotNull().MaximumLength(BankAccount.BankMaxLength);
+        RuleFor(a => a.Emoji).NotNull().MaximumLength(BankAccount.EmojiMaxLength);
+        RuleFor(a => a.Note).NotNull().MaximumLength(BankAccount.NoteMaxLength);
+        RuleFor(a => a.Iban).MaximumLength(BankAccount.IbanMaxLength + 10);
+        RuleFor(a => a.Type).IsInEnum();
+        RuleFor(a => a.Currency).IsInEnum();
+        RuleFor(a => a.Color).IsInEnum();
+        RuleFor(a => a.CustomColor).Must(ColorHex.IsValid).WithMessage("The color must be in the #RRGGBB format.");
+        RuleFor(a => a.CreditLimit).InclusiveBetween(0, BankAccount.MaxAmount).When(a => a.CreditLimit is not null);
+        RuleFor(a => a.CreditLimit).Null().When(a => !BankAccountTypes.IsCredit(a.Type)).WithMessage("The credit limit only applies to credit cards.");
+    }
+}
+
+public class BankCardInputValidator : AbstractValidator<BankCardInput>
+{
+    public BankCardInputValidator()
+    {
+        RuleFor(c => c.Label).NotNull().MaximumLength(BankCard.LabelMaxLength);
+        RuleFor(c => c.Last4).NotNull().Matches("^[0-9]{4}$").WithMessage("Only the last 4 digits of the card are stored.");
+        RuleFor(c => c.ExpiryMonth).InclusiveBetween(1, 12).When(c => c.ExpiryMonth is not null);
+        RuleFor(c => c.ExpiryYear).InclusiveBetween(2000, 2100).When(c => c.ExpiryYear is not null);
+        RuleFor(c => c.Note).NotNull().MaximumLength(BankCard.NoteMaxLength);
+    }
+}
+
+public class BalanceSnapshotInputValidator : AbstractValidator<BalanceSnapshotInput>
+{
+    public BalanceSnapshotInputValidator()
+    {
+        RuleFor(s => s.Amount).InclusiveBetween(-BankAccount.MaxAmount, BankAccount.MaxAmount);
+        RuleFor(s => s.Note).NotNull().MaximumLength(BalanceSnapshot.NoteMaxLength);
     }
 }

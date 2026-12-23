@@ -80,7 +80,7 @@ public sealed class IncomeServiceTests : IDisposable
 
         IncomeEntryDto updated = await _sut.UpdateEntryAsync(entry.Id, new IncomeEntryInput(source.Id, new DateOnly(2026, 11, 4), 5, "YouGov", "x"));
 
-        updated.Should().Be(new IncomeEntryDto(entry.Id, source.Id, new DateOnly(2026, 11, 4), 5, "YouGov", "x"));
+        updated.Should().Be(new IncomeEntryDto(entry.Id, source.Id, new DateOnly(2026, 11, 4), 5, "YouGov", "x") with { UpdatedAt = updated.UpdatedAt });
     }
 
     [Fact]
@@ -140,5 +140,78 @@ public sealed class IncomeServiceTests : IDisposable
         IncomeEntryDto entry = await _sut.CreateEntryAsync(new IncomeEntryInput(source.Id, new DateOnly(2026, 11, 2), 5, "Prolific", string.Empty));
 
         entry.Status.Should().Be(IncomeEntryStatus.Earned);
+    }
+
+    [Fact]
+    public async Task WithdrawAsync_PartOfThePending_EarnsOldestFirstAndSplitsTheLast()
+    {
+        IncomeSourceDto source = await SurveysAsync();
+        IncomeEntryDto first = await _sut.CreateEntryAsync(new IncomeEntryInput(source.Id, new DateOnly(2026, 11, 2), 2, "Prolific", string.Empty, IncomeEntryStatus.Pending));
+        IncomeEntryDto second = await _sut.CreateEntryAsync(new IncomeEntryInput(source.Id, new DateOnly(2026, 11, 3), 3, "Prolific", string.Empty, IncomeEntryStatus.Pending));
+
+        WithdrawalResultDto result = await _sut.WithdrawAsync(source.Id, new WithdrawalInput(new DateOnly(2026, 11, 10), 2.5m));
+
+        IReadOnlyList<IncomeEntryDto> entries = await _sut.GetEntriesAsync(new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30));
+        entries.Single(e => e.Id == first.Id).Should().Match<IncomeEntryDto>(e => e.Status == IncomeEntryStatus.Earned && e.Amount == 2 && e.ReceivedOn == new DateOnly(2026, 11, 10));
+        entries.Single(e => e.Id == second.Id).Should().Match<IncomeEntryDto>(e => e.Status == IncomeEntryStatus.Pending && e.Amount == 2.5m);
+        result.Created.Should().ContainSingle().Which.Should().Match<IncomeEntryDto>(e => e.Status == IncomeEntryStatus.Earned && e.Amount == 0.5m && e.Date == second.Date);
+        result.Before.Select(e => e.Id).Should().Equal(first.Id, second.Id);
+        (await _sut.GetPendingAsync(source.Id)).Should().Be(new PendingBalanceDto(2.5m, 1));
+    }
+
+    [Fact]
+    public async Task WithdrawAsync_MoreThanPending_Throws()
+    {
+        IncomeSourceDto source = await SurveysAsync();
+        await _sut.CreateEntryAsync(new IncomeEntryInput(source.Id, new DateOnly(2026, 11, 2), 2, "Prolific", string.Empty, IncomeEntryStatus.Pending));
+
+        Func<Task> act = () => _sut.WithdrawAsync(source.Id, new WithdrawalInput(new DateOnly(2026, 11, 10), 2.01m));
+
+        await act.Should().ThrowAsync<ArgumentException>();
+    }
+
+    [Fact]
+    public async Task WithdrawAsync_BelowTheMinimum_Throws()
+    {
+        IncomeSourceDto source = await _sut.CreateSourceAsync(new IncomeSourceInput("AttaPoll", "📝", EntryColor.Teal, false, PartialWithdrawals: true, MinimumWithdrawal: 7));
+        await _sut.CreateEntryAsync(new IncomeEntryInput(source.Id, new DateOnly(2026, 11, 2), 4.05m, string.Empty, string.Empty, IncomeEntryStatus.Pending));
+
+        Func<Task> act = () => _sut.WithdrawAsync(source.Id, new WithdrawalInput(new DateOnly(2026, 11, 10), 4.05m));
+
+        await act.Should().ThrowAsync<ArgumentException>();
+    }
+
+    [Fact]
+    public async Task WithdrawAsync_ForeignSource_SplitsTheConvertedAmount()
+    {
+        IncomeSourceDto source = await _sut.CreateSourceAsync(new IncomeSourceInput("DataAnnotation", "💻", EntryColor.Indigo, false, IncomeCurrency.Usd));
+        await _sut.CreateEntryAsync(new IncomeEntryInput(source.Id, new DateOnly(2026, 11, 2), 10, string.Empty, string.Empty, IncomeEntryStatus.Pending));
+        await _sut.CreateEntryAsync(new IncomeEntryInput(source.Id, new DateOnly(2026, 11, 3), 20, string.Empty, string.Empty, IncomeEntryStatus.Pending));
+
+        await _sut.WithdrawAsync(source.Id, new WithdrawalInput(new DateOnly(2026, 11, 10), 30, null, 27.01m));
+
+        IReadOnlyList<IncomeEntryDto> entries = await _sut.GetEntriesAsync(new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30));
+        entries.Select(e => e.ConvertedAmount).Should().Equal(9m, 18.01m);
+    }
+
+    [Fact]
+    public async Task UpdateEntryAsync_PendingApproved_IsReceivedToday()
+    {
+        IncomeSourceDto source = await SurveysAsync();
+        IncomeEntryDto pending = await _sut.CreateEntryAsync(new IncomeEntryInput(source.Id, new DateOnly(2026, 11, 2), 15, "Prolific", string.Empty, IncomeEntryStatus.Pending));
+
+        IncomeEntryDto approved = await _sut.UpdateEntryAsync(pending.Id, new IncomeEntryInput(source.Id, pending.Date, pending.Amount, pending.Platform, pending.Note, IncomeEntryStatus.Earned));
+
+        approved.ReceivedOn.Should().Be(DateOnly.FromDateTime(DateTime.Now));
+    }
+
+    [Fact]
+    public async Task UpdateSourceAsync_MinimumWithoutPartialWithdrawals_IsDropped()
+    {
+        IncomeSourceDto source = await SurveysAsync();
+
+        IncomeSourceDto updated = await _sut.UpdateSourceAsync(source.Id, new IncomeSourceInput("Surveys", "📝", EntryColor.Teal, false, MinimumWithdrawal: 5));
+
+        updated.MinimumWithdrawal.Should().BeNull();
     }
 }

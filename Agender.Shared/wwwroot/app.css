@@ -331,7 +331,11 @@ body.task-dragging .scrim {
 
 /* ---------- Phones and touch screens ---------- */
 @media (max-width: 640px) {
-    .page { padding: 20px 16px calc(32px + env(safe-area-inset-bottom)); }
+    .page { padding: 20px 16px calc(88px + env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 900px) {
+    body:has(.tasks.toggled) .timer-dock { display: none; }
 }
 
 @media (pointer: coarse) {

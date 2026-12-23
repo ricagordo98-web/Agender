@@ -34,6 +34,7 @@ public enum IconName
     Home,
     Cart,
     Wallet,
+    Bank,
     Gift,
     Target,
     Copy,
@@ -51,5 +52,6 @@ public enum IconName
     Sparkles,
     Utensils,
     Bell,
-    Zap
+    Zap,
+    More
 }
