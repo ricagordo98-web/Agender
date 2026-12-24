@@ -63,6 +63,7 @@ public static class MauiProgram
         builder.Services.AddScoped<IGoogleCalendarService, ApiGoogleCalendarService>();
         builder.Services.AddScoped<ITraderTradeService, ApiTraderTradeService>();
         builder.Services.AddScoped<ITraderIntegrationService, ApiTraderIntegrationService>();
+        builder.Services.AddScoped<IGordianIntegrationService, ApiGordianIntegrationService>();
         builder.Services.AddScoped<IIncomeService, ApiIncomeService>();
         builder.Services.AddScoped<IBankService, ApiBankService>();
         builder.Services.AddScoped<ApiAgendaSharingService>();

@@ -71,7 +71,8 @@ builder.Services.ConfigureApplicationCookie(options =>
 });
 
 builder.Services.AddAuthentication(options => options.DefaultChallengeScheme = IdentityConstants.ApplicationScheme)
-    .AddScheme<AuthenticationSchemeOptions, TraderKeyAuthenticationHandler>(TraderKeyAuthenticationHandler.Scheme, null);
+    .AddScheme<AuthenticationSchemeOptions, TraderKeyAuthenticationHandler>(TraderKeyAuthenticationHandler.Scheme, null)
+    .AddScheme<AuthenticationSchemeOptions, GordianKeyAuthenticationHandler>(GordianKeyAuthenticationHandler.Scheme, null);
 builder.Services.AddAuthorization();
 builder.Services.AddValidatorsFromAssemblyContaining<TimeEntryDtoValidator>();
 builder.Services.AddSignalR();

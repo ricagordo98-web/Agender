@@ -3,6 +3,7 @@ namespace Agender.Shared.Domain;
 public class TimeEntry
 {
     public const int DescriptionMaxLength = 2000;
+    public const int GordianKeyMaxLength = 200;
 
     public Guid Id { get; set; } = Guid.NewGuid();
 
@@ -31,6 +32,10 @@ public class TimeEntry
     public bool GoogleSyncFailed { get; set; }
 
     public string? GoogleEventId { get; set; }
+
+    public string? GordianKey { get; set; }
+
+    public bool IsLocked => IsCompleted && GordianKey is null;
 
     public List<Tag> Tags { get; set; } = [];
 

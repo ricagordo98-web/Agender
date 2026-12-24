@@ -2,7 +2,7 @@
 
 <div class="entry-menu" role="menu" aria-label="Ações do registo" style="left:min(@(TimelineMetrics.Number(X))px, calc(100vw - 210px));top:min(@(TimelineMetrics.Number(Y))px, calc(100vh - 150px))"
      @onkeydown="OnKeyDown">
-    @if (!Entry.IsCompleted)
+    @if (!Entry.IsLocked)
     {
         <button type="button" role="menuitem" class="menu-item" @ref="_first" @onclick="() => Run(OnOpen)">
             <Icon Name="IconName.Pencil" Size="15" />
@@ -48,7 +48,7 @@
     {
         if (firstRender)
         {
-            await (Entry.IsCompleted ? _second : _first).FocusAsync();
+            await (Entry.IsLocked ? _second : _first).FocusAsync();
         }
     }
 

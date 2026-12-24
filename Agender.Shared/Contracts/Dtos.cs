@@ -16,7 +16,8 @@ public record TimeEntryDto(
     bool GoogleSyncFailed = false,
     bool IsCompleted = false,
     string? CustomColor = null,
-    Guid AgendaId = default);
+    Guid AgendaId = default,
+    string? GordianKey = null);
 
 public record TaskDto(Guid Id, string Title, EntryColor Color, bool IsCompleted, DateTime CreatedAt, Guid? ProjectId, bool IsScheduled = false, string? CustomColor = null, Guid AgendaId = default);
 

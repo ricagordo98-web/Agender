@@ -18,7 +18,8 @@ public static class DtoMappings
         entry.GoogleSyncFailed,
         entry.IsCompleted,
         entry.CustomColor,
-        entry.AgendaId);
+        entry.AgendaId,
+        entry.GordianKey);
 
     public static TimeEntry ToEntity(this TimeEntryDto dto) => new()
     {
@@ -35,6 +36,7 @@ public static class DtoMappings
         IsCompleted = dto.IsCompleted,
         CustomColor = dto.CustomColor,
         AgendaId = dto.AgendaId,
+        GordianKey = dto.GordianKey,
         Tags = [.. (dto.Tags ?? []).Select(name => new Tag { Name = name })]
     };
 

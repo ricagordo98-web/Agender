@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Claims;
 using Agender.Infrastructure.Data;
+using Agender.Infrastructure.Gordian;
 using Agender.Infrastructure.Identity;
 using Agender.Infrastructure.Trader;
 using Agender.Web.Auth;
@@ -56,12 +57,19 @@ public static class ApiEndpoints
         MapAgendas(api.MapGroup("/agendas"));
         api.MapGroup("/casa").MapCasa();
         MapTrader(api.MapGroup("/trader"));
+        MapGordian(api.MapGroup("/gordian"));
         MapIncome(api.MapGroup("/income"));
         MapBanks(api.MapGroup("/banks"));
 
         app.MapGroup("/api/integrations/trader")
             .RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = TraderKeyAuthenticationHandler.Scheme })
             .MapPut("/trades", async (TraderSyncRequest request, ITraderIngestService service, CancellationToken ct) => await service.SyncAsync(request, ct));
+
+        RouteGroupBuilder gordian = app.MapGroup("/api/integrations/gordian")
+            .RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = GordianKeyAuthenticationHandler.Scheme });
+        gordian.MapGet("/status", async (IGordianIntegrationService service, CancellationToken ct) => await service.GetStatusAsync(ct));
+        gordian.MapPost("/entries", async (GordianEntryRequest request, IGordianIngestService service, CancellationToken ct) =>
+            await service.CreateAsync(request, ct)).AddEndpointFilter<ValidationFilter<GordianEntryRequest>>();
 
         api.MapGet("/settings", async (IUserSettingsService service, CancellationToken ct) => (await service.GetAsync(ct)).ToDto());
 
@@ -293,6 +301,25 @@ public static class ApiEndpoints
         group.MapPost("/integration/key", async (ITraderIntegrationService service, CancellationToken ct) => await service.CreateKeyAsync(ct));
 
         group.MapDelete("/integration/key", async (ITraderIntegrationService service, CancellationToken ct) =>
+        {
+            await service.RevokeKeyAsync(ct);
+            return Results.NoContent();
+        });
+    }
+
+    private static void MapGordian(RouteGroupBuilder group)
+    {
+        group.MapGet("/integration", async (IGordianIntegrationService service, CancellationToken ct) => await service.GetStatusAsync(ct));
+
+        group.MapPost("/integration/key", async (IGordianIntegrationService service, CancellationToken ct) => await service.CreateKeyAsync(ct));
+
+        group.MapPut("/integration/project", async (GordianProjectRequest request, IGordianIntegrationService service, CancellationToken ct) =>
+        {
+            await service.SetProjectAsync(request.ProjectId, ct);
+            return Results.NoContent();
+        });
+
+        group.MapDelete("/integration/key", async (IGordianIntegrationService service, CancellationToken ct) =>
         {
             await service.RevokeKeyAsync(ct);
             return Results.NoContent();

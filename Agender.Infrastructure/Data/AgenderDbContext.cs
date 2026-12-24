@@ -2,6 +2,7 @@ using Agender.Infrastructure.Google;
 using Agender.Infrastructure.Identity;
 using Agender.Infrastructure.Realtime;
 using Agender.Infrastructure.Sharing;
+using Agender.Infrastructure.Gordian;
 using Agender.Infrastructure.Trader;
 using Agender.Shared.Domain;
 using Agender.Shared.Services;
@@ -131,6 +132,8 @@ public class AgenderDbContext(DbContextOptions<AgenderDbContext> options) : Iden
 
     public DbSet<TraderKey> TraderKeys => Set<TraderKey>();
 
+    public DbSet<GordianLink> GordianLinks => Set<GordianLink>();
+
     public DbSet<IncomeSource> IncomeSources => Set<IncomeSource>();
 
     public DbSet<IncomeEntry> IncomeEntries => Set<IncomeEntry>();
@@ -155,7 +158,9 @@ public class AgenderDbContext(DbContextOptions<AgenderDbContext> options) : Iden
             entity.Property(e => e.Color).HasConversion<string>().HasMaxLength(20);
             entity.Property(e => e.CustomColor).HasMaxLength(ColorHex.Length);
             entity.Property(e => e.GoogleEventId).HasMaxLength(GoogleConnection.CalendarIdMaxLength);
+            entity.Property(e => e.GordianKey).HasMaxLength(TimeEntry.GordianKeyMaxLength);
             entity.HasIndex(UserIdProperty, nameof(TimeEntry.Date));
+            entity.HasIndex(UserIdProperty, nameof(TimeEntry.GordianKey)).IsUnique();
             entity.HasOne<TaskItem>().WithMany().HasForeignKey(e => e.TaskItemId).OnDelete(DeleteBehavior.SetNull);
             entity.HasOne<Project>().WithMany().HasForeignKey(e => e.ProjectId).OnDelete(DeleteBehavior.SetNull);
             entity.HasMany(e => e.Tags).WithMany().UsingEntity(join => join.ToTable("EntryTags"));
@@ -277,6 +282,16 @@ public class AgenderDbContext(DbContextOptions<AgenderDbContext> options) : Iden
             entity.Property(k => k.KeyHash).IsRequired().HasMaxLength(TraderKey.HashLength);
             entity.HasIndex(k => k.KeyHash).IsUnique();
             entity.HasIndex(k => k.UserId).IsUnique();
+        });
+
+        modelBuilder.Entity<GordianLink>(entity =>
+        {
+            entity.HasKey(l => l.Id);
+            entity.Property(l => l.UserId).IsRequired().HasMaxLength(450);
+            entity.Property(l => l.KeyHash).IsRequired().HasMaxLength(TraderKey.HashLength);
+            entity.HasIndex(l => l.KeyHash).IsUnique();
+            entity.HasIndex(l => l.UserId).IsUnique();
+            entity.HasOne<Project>().WithMany().HasForeignKey(l => l.ProjectId).OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<IncomeSource>(entity =>

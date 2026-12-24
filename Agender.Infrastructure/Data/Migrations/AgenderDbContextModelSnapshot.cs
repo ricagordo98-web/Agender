@@ -66,6 +66,44 @@ namespace Agender.Infrastructure.Data.Migrations
                     b.ToTable("GoogleConnections");
                 });
 
+            modelBuilder.Entity("Agender.Infrastructure.Gordian.GordianLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("KeyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastEntryAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KeyHash")
+                        .IsUnique();
+
+                    b.HasIndex("ProjectId");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("GordianLinks");
+                });
+
             modelBuilder.Entity("Agender.Infrastructure.Identity.AgenderUser", b =>
                 {
                     b.Property<string>("Id")
@@ -1821,6 +1859,10 @@ namespace Agender.Infrastructure.Data.Migrations
                     b.Property<bool>("GoogleSyncFailed")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("GordianKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("IsCompleted")
                         .HasColumnType("INTEGER");
 
@@ -1850,6 +1892,9 @@ namespace Agender.Infrastructure.Data.Migrations
                     b.HasIndex("TaskItemId");
 
                     b.HasIndex("UserId", "Date");
+
+                    b.HasIndex("UserId", "GordianKey")
+                        .IsUnique();
 
                     b.ToTable("TimeEntries");
                 });
@@ -2517,6 +2562,14 @@ namespace Agender.Infrastructure.Data.Migrations
                     b.HasIndex("TimeEntryId");
 
                     b.ToTable("EntryTags", (string)null);
+                });
+
+            modelBuilder.Entity("Agender.Infrastructure.Gordian.GordianLink", b =>
+                {
+                    b.HasOne("Agender.Shared.Domain.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("Agender.Shared.Domain.ActiveTimer", b =>

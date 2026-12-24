@@ -266,7 +266,7 @@ export function init(root, dotNetRef, readOnly = false) {
         }
 
         const entry = event.target.closest('.entry');
-        if (entry?.classList.contains('completed')) {
+        if (entry?.classList.contains('locked')) {
             return;
         }
 
@@ -290,7 +290,7 @@ export function init(root, dotNetRef, readOnly = false) {
 
     function onTouchPointerDown(event) {
         const entry = event.target.closest('.entry');
-        if (!entry || entry.classList.contains('completed')) {
+        if (!entry || entry.classList.contains('locked')) {
             return;
         }
 

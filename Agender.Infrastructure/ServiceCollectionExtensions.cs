@@ -5,6 +5,7 @@ using Agender.Infrastructure.Realtime;
 using Agender.Shared.Abstractions;
 using Agender.Infrastructure.Sharing;
 using Agender.Infrastructure.Services;
+using Agender.Infrastructure.Gordian;
 using Agender.Infrastructure.Trader;
 using Agender.Shared.Services;
 using System.Net;
@@ -73,6 +74,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ITraderTradeService, TraderTradeService>();
         services.AddScoped<ITraderIntegrationService, TraderIntegrationService>();
         services.AddScoped<ITraderIngestService, TraderIngestService>();
+        services.AddScoped<IGordianIntegrationService, GordianIntegrationService>();
+        services.AddScoped<IGordianIngestService, GordianIngestService>();
         services.AddScoped<IIncomeService, IncomeService>();
         services.AddScoped<IBankService, BankService>();
 

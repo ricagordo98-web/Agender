@@ -45,8 +45,8 @@
         color-mix(in srgb, var(--ec) 8%, var(--surface));
 }
 
-.entry.completed { cursor: default; }
-.entry.completed .entry-resize { display: none; }
+.entry.locked { cursor: default; }
+.entry.locked .entry-resize { display: none; }
 .entry.completed .entry-text { text-decoration: line-through; text-decoration-thickness: 1px; }
 .entry.completed:hover { opacity: 0.85; }
 .entry.dimmed.completed { opacity: 0.2; }

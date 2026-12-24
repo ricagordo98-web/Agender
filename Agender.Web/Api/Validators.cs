@@ -13,10 +13,22 @@ public class TimeEntryDtoValidator : AbstractValidator<TimeEntryDto>
         RuleFor(e => e.EndMinute).InclusiveBetween(1, TimeSlot.MinutesPerDay);
         RuleFor(e => e.EndMinute).GreaterThan(e => e.StartMinute).WithMessage("The end must be after the start.");
         RuleFor(e => e.Description).NotNull().MaximumLength(TimeEntry.DescriptionMaxLength);
+        RuleFor(e => e.GordianKey).MaximumLength(TimeEntry.GordianKeyMaxLength);
         RuleFor(e => e.Color).IsInEnum();
         RuleFor(e => e.CustomColor).Must(ColorHex.IsValid).WithMessage("The color must be in the #RRGGBB format.");
         RuleFor(e => e.Tags).NotNull().Must(tags => tags.Count <= Tag.MaxPerEntry).WithMessage($"An entry can have at most {Tag.MaxPerEntry} tags.");
         RuleForEach(e => e.Tags).MaximumLength(Tag.NameMaxLength);
+    }
+}
+
+public class GordianEntryRequestValidator : AbstractValidator<GordianEntryRequest>
+{
+    public GordianEntryRequestValidator()
+    {
+        RuleFor(e => e.Key).NotEmpty().MaximumLength(TimeEntry.GordianKeyMaxLength);
+        RuleFor(e => e.Title).NotEmpty().MaximumLength(TimeEntry.DescriptionMaxLength);
+        RuleFor(e => e.StartedAt).NotEmpty();
+        RuleFor(e => e.EndedAt).NotEmpty();
     }
 }
 

@@ -168,6 +168,14 @@
                 </header>
                 <TraderIntegrationPanel />
             }
+            else if (_active == GordianId)
+            {
+                <header class="panel-head">
+                    <h2>Gordian</h2>
+                    <p>Ao fechares uma thread no Gordian, o tempo de trabalho aparece aqui na agenda, já concluído.</p>
+                </header>
+                <GordianIntegrationPanel />
+            }
             else if (_active == MealsId)
             {
                 <header class="panel-head">
@@ -257,6 +265,7 @@
     private const string TimerId = "cronometro";
     private const string IntegrationsId = "integracoes";
     private const string TraderId = "trader";
+    private const string GordianId = "gordian";
     private const string DataId = "dados";
     private const string MealsId = "refeicoes";
     private const string NotificationsId = "notificacoes";
@@ -272,6 +281,7 @@
         new(TimerId, "Cronómetro", IconName.Clock),
         new(IntegrationsId, "Google Calendar", IconName.Share),
         new(TraderId, "Trader", IconName.Wallet),
+        new(GordianId, "Gordian", IconName.Zap),
         new(MealsId, "Refeições", IconName.Utensils),
         new(NotificationsId, "Notificações", IconName.Bell),
         new(DataId, "Dados", IconName.Download),

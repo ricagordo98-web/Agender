@@ -45,7 +45,7 @@ public class TimeEntryService(IAgendaDbContextFactory contextFactory) : ITimeEnt
         TimeEntry existing = await context.TimeEntries.Include(e => e.Tags).FirstOrDefaultAsync(e => e.Id == entry.Id, cancellationToken)
             ?? throw new NotFoundException($"Time entry {entry.Id} was not found.");
 
-        if (existing.IsCompleted && entry.IsCompleted)
+        if (existing.IsLocked && entry.IsCompleted)
         {
             throw new ArgumentException("A completed entry is locked. Reopen it to edit.");
         }
@@ -54,9 +54,11 @@ public class TimeEntryService(IAgendaDbContextFactory contextFactory) : ITimeEnt
         entry.AgendaId = await ResolveAgendaAsync(context, entry, cancellationToken);
 
         string? googleEventId = existing.GoogleEventId;
+        string? gordianKey = existing.GordianKey;
 
         context.Entry(existing).CurrentValues.SetValues(entry);
         existing.GoogleEventId = googleEventId;
+        existing.GordianKey = gordianKey;
         existing.Tags.Clear();
         existing.Tags.AddRange(await OwnershipGuard.ResolveTagsAsync(context, tagNames, cancellationToken));
         await context.SaveChangesAsync(cancellationToken);

@@ -11,7 +11,7 @@
         Project? project = entry.ProjectId is Guid projectId && Projects.TryGetValue(projectId, out Project? found) ? found : null;
 
         <div @key="entry.Id"
-             class="entry @colorClass @(duration < TimelineMetrics.CompactEntryMinutes ? "compact" : string.Empty) @(IsDimmed(entry) ? "dimmed" : string.Empty) @(entry.IsCompleted ? "completed" : string.Empty) @(entry.Id == HighlightedEntryId ? "highlight" : string.Empty)"
+             class="entry @colorClass @(duration < TimelineMetrics.CompactEntryMinutes ? "compact" : string.Empty) @(IsDimmed(entry) ? "dimmed" : string.Empty) @(entry.IsCompleted ? "completed" : string.Empty) @(entry.IsLocked ? "locked" : string.Empty) @(entry.Id == HighlightedEntryId ? "highlight" : string.Empty)"
              data-entry-id="@entry.Id" data-task-linked="@(entry.TaskItemId is not null ? "true" : null)" data-start="@entry.StartMinute" data-end="@entry.EndMinute" data-color="@colorClass"
              style="top:@TimelineMetrics.Px(entry.StartMinute);height:@TimelineMetrics.Px(duration);left:calc((100% - var(--lane-gutter)) * @TimelineMetrics.Number(left / 100) + 2px);width:calc((100% - var(--lane-gutter)) * @TimelineMetrics.Number(width / 100) - 4px);@EntryColorStyle.Style(entry.CustomColor)"
              title="@entry.Description">

@@ -315,7 +315,7 @@
 
     private void OpenEditor(TimeEntry entry)
     {
-        if (entry.IsCompleted)
+        if (entry.IsLocked)
         {
             Toasts.Show("Tarefa terminada e bloqueada. Reabre-a para a editar.", ToastKind.Info);
             return;
